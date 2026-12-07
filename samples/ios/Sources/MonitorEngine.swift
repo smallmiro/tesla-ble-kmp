@@ -35,6 +35,8 @@ struct KeyStatus: Sendable, Equatable {
 /// 엔진이 화면(`MonitorModel`)에 알리는 변화. 한 줄기(AsyncStream)로 보내서 순서가 바뀌지 않는다.
 enum MonitorUpdate: Sendable {
     case link(LinkState<VehicleBox>)
+    case captureConnection
+    case captureProtection(Bool)
     case live(LiveState)
     case queries([String: QueryResult])
     case sessions(String)
@@ -213,6 +215,10 @@ final class MonitorEngine: @unchecked Sendable {
     private var queries: [String: QueryResult] = [:]
     private var eventsTask: Task<(), Never>?
     private let poll = MonitorPoll<VehicleBox>()
+    private var captureBox: VehicleBox?
+    private var captureProtectedData = true
+    private var captureProtectionGeneration = 0
+    private var captureVehicleGeneration = 0
     private let queryNow = WakeSignal()
     /// 연결 직후 첫 조회가 끝나기 전에는 키·제어 탭의 자동 등록 확인(`listKeys()`)을 늦춘다(#128).
     private let initialQueries = InitialQueryGate()
@@ -286,6 +292,7 @@ final class MonitorEngine: @unchecked Sendable {
 
     /// 연결 끊기 버튼. 자동 재연결도 멈춘다(SFR-012).
     func disconnect() async {
+        invalidateCaptureLink()
         keyGate.note(.stop) // 키를 바꾸는 중이었다면 교체가 끝난 뒤의 다시 연결을 취소한다(마지막 의도가 이긴다)
         await loop.stop()
     }
@@ -301,16 +308,23 @@ final class MonitorEngine: @unchecked Sendable {
     func saveVin(_ text: String) -> Bool {
         let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard let vin = Vin.companion.parseOrNull(value: normalized) else { return false }
-        defaults.set(vin.value, forKey: Self.vinKey)
+        lock.withLock {
+            if savedVin != vin.value { captureVehicleGeneration += 1 }
+            defaults.set(vin.value, forKey: Self.vinKey)
+        }
         emit.yield(.vin(vin.value))
         return true
     }
 
     /// 저장된 VIN 을 지운다. 먼저 연결을 끊는다.
     func clearVin() async {
+        invalidateCaptureLink()
         keyGate.note(.stop)
         await loop.stop()
-        defaults.removeObject(forKey: Self.vinKey)
+        lock.withLock {
+            if savedVin != nil { captureVehicleGeneration += 1 }
+            defaults.removeObject(forKey: Self.vinKey)
+        }
         emit.yield(.vin(nil))
         // 다음 VIN 이 다른 차일 수 있다
         emit.yield(.live(lock.withLock { () -> LiveState in
@@ -331,6 +345,11 @@ final class MonitorEngine: @unchecked Sendable {
 
     /// 보호된 데이터(= 폰 잠금)가 열렸거나 닫힐 예정이다.
     func noteProtectedData(available: Bool) {
+        lock.withLock {
+            if !available && captureProtectedData { captureProtectionGeneration += 1 }
+            captureProtectedData = available
+        }
+        emit.yield(.captureProtection(available))
         log.write(LogLine.protectedData(ts: log.stamp(), available: available))
     }
 
@@ -357,6 +376,31 @@ final class MonitorEngine: @unchecked Sendable {
     func currentVehicle() -> Vehicle? {
         if case .connected(let box) = loop.state { return box.vehicle }
         return nil
+    }
+
+    var captureIdentity: DriveCaptureIdentity {
+        let (vehicle, generation) = lock.withLock { (savedVin, captureVehicleGeneration) }
+        return DriveCaptureIdentity(vehicle: vehicle, keyGeneration: keyCache.epoch, vehicleGeneration: generation)
+    }
+
+    var captureProtectionAvailable: Bool { lock.withLock { captureProtectedData } }
+
+    func captureConnection() -> DriveCaptureConnection? {
+        let (box, generation) = lock.withLock {
+            let identity = DriveCaptureIdentity(vehicle: savedVin, keyGeneration: keyCache.epoch, vehicleGeneration: captureVehicleGeneration)
+            return (captureBox?.captureIdentity == identity ? captureBox : nil, captureProtectionGeneration)
+        }
+        guard let box, box.vehicle.hasKey else { return nil }
+        return DriveCaptureConnection(id: ObjectIdentifier(box.vehicle), link: LiveStateLink(box: box), protectionGeneration: generation)
+    }
+
+    private func invalidateCaptureLink(_ box: VehicleBox? = nil) {
+        let changed = lock.withLock {
+            guard let current = captureBox, box == nil || current == box else { return false }
+            captureBox = nil
+            return true
+        }
+        if changed { emit.yield(.captureConnection) }
     }
 
     func currentKey() -> VehicleKey? { keyCache.get() }
@@ -425,6 +469,7 @@ final class MonitorEngine: @unchecked Sendable {
             wasActive: wasActive,
             probe: { await self.readStoredKey().probe },
             disconnect: {
+                self.invalidateCaptureLink()
                 await self.loop.stop()
                 // 끊는 사이에 (문이 닫히기 전에 눌린) 연결이 남았는지 본다.
                 return !KeyReplacer.isActive(self.loop.state)
@@ -525,17 +570,19 @@ final class MonitorEngine: @unchecked Sendable {
     // MARK: - 연결 루프에 끼우는 함수
 
     private func attemptConnect() async -> ConnectOutcome<VehicleBox> {
-        guard let vin = parsedVin() else { return .failed("저장된 VIN이 없거나 형식이 틀립니다") }
+        let (selectedVin, generation) = lock.withLock { (parsedVin(), captureVehicleGeneration) }
+        guard let vin = selectedVin else { return .failed("저장된 VIN이 없거나 형식이 틀립니다") }
         if keyGate.isReplacing { return .failed("키를 바꾸는 중입니다") }
         let outcome = await ensureKey()
         // Locked 면 기다렸다가 다시 읽는다(백오프). 그 밖의 키 오류는 키 없이 연결한다: 방송과 조회는 키가 필요 없다(14 B2.4).
         if case .locked = outcome { return .failed("키 저장소가 잠겨 있습니다(폰 잠금 해제 대기)") }
+        let captureIdentity = DriveCaptureIdentity(vehicle: vin.value, keyGeneration: keyCache.epoch, vehicleGeneration: generation)
         do {
             let result = try await ble.connect(vin: vin, key: currentKey(), target: nil, options: ConnectOptions(timeout: nil))
             switch onEnum(of: result) {
             case .success(let s):
                 guard let v = s.value as? Vehicle else { return .failed("예상하지 못한 결과 형식") }
-                return .connected(VehicleBox(vehicle: v))
+                return .connected(VehicleBox(vehicle: v, captureIdentity: captureIdentity))
             case .uncertain(let u): return .failed("불확실: \(u.error.message)")
             case .failure(let f): return .failed(f.error.message)
             }
@@ -557,6 +604,7 @@ final class MonitorEngine: @unchecked Sendable {
             watcher.cancel()
             gate.fire()
         }
+        invalidateCaptureLink(box)
         return reason.get() ?? nil
     }
 
@@ -565,8 +613,12 @@ final class MonitorEngine: @unchecked Sendable {
         for await state in connection {
             if case .disconnected(let d) = onEnum(of: state) {
                 let reason = d.reason?.message
-                if !Task.isCancelled, poll.stop(for: box) {
-                    log.write(LogLine.link(ts: log.stamp(), state: "disconnected", reason: reason))
+                if !Task.isCancelled {
+                    let stoppedPoll = poll.stop(for: box)
+                    invalidateCaptureLink(box)
+                    if stoppedPoll {
+                        log.write(LogLine.link(ts: log.stamp(), state: "disconnected", reason: reason))
+                    }
                 }
                 return reason
             }
@@ -583,9 +635,12 @@ final class MonitorEngine: @unchecked Sendable {
     private func onTransition(_ state: LinkState<VehicleBox>) {
         let ts = log.stamp()
         // 화면(키·제어 탭)이 연결을 알기 전에 문을 닫아 둔다: 그래야 탭의 자동 확인이 첫 조회와 겹치지 않는다.
-        if case .connected = state {
+        if case .connected(let box) = state {
             cancelConnectionJobs()
             initialQueries.arm()
+            lock.withLock { captureBox = box }
+        } else {
+            invalidateCaptureLink()
         }
         emit.yield(.link(state))
         switch state {
@@ -657,7 +712,13 @@ final class MonitorEngine: @unchecked Sendable {
     private func pollLoop(_ box: VehicleBox, epoch: Int) async {
         var first = true
         while poll.isCurrent(box) {
+            guard keyGate.beginOperation() else {
+                // 지금 조회와 첫 조회를 잃지 않도록 수집 슬롯이 끝난 뒤 다시 시도한다.
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                continue
+            }
             await runQueries(box, epoch: epoch)
+            keyGate.endOperation()
             if first {
                 first = false
                 // 취소된(끝난 연결의) 조회가 새 연결의 문을 열면 안 된다.
@@ -758,9 +819,23 @@ struct LiveStateBackend: StateDiagnosticsBackend {
     }
 }
 
+@MainActor
+struct LiveDriveCaptureBackend: DriveCaptureBackend {
+    let engine: MonitorEngine
+
+    var identity: DriveCaptureIdentity { engine.captureIdentity }
+    var connection: DriveCaptureConnection? { engine.captureConnection() }
+    var foregroundAvailable: Bool { UIApplication.shared.applicationState == .active }
+    var protectionAvailable: Bool { engine.captureProtectionAvailable }
+
+    func write(_ record: DriveCaptureRecord) {
+        engine.log.write(LogLine.driveCapture(ts: engine.log.stamp(), record: record))
+    }
+}
+
 /// 한 연결의 `Vehicle` 에 하는 호출 셋: `vehicleStatus`, `startSession(INFOTAINMENT)`, `getState`. 모두 `timeout: nil`(문서의 기본값).
 /// `wakeUp()` 은 부르지 않는다. 결과는 오류 종류와 이름 붙은 필드로만 돌려주고 `VehicleData` 를 들고 다니지 않는다.
-final class LiveStateLink: StateLink, @unchecked Sendable {
+final class LiveStateLink: StateLink, DriveCaptureLink, @unchecked Sendable {
     private let box: VehicleBox
 
     init(box: VehicleBox) { self.box = box }
@@ -799,6 +874,18 @@ final class LiveStateLink: StateLink, @unchecked Sendable {
     /// `14-lib-reading-state.md` A8.3 의 Swift 형태: 값은 `s.value as? VehicleData` 로 꺼내고 숫자는 `KotlinInt?` 로 읽는다.
     func getState(_ category: DiagnosticCategory) async -> StateFetch {
         await fetch(category) { StateFields.extract(category, from: $0) }
+    }
+
+    func readDrive() async -> DriveCaptureFetch {
+        await fetch(.drive) { data in
+            let drive = data.drive_state
+            return DriveCaptureReading(
+                speed: drive?.speed.map { Int($0.int32Value) },
+                speedFloat: drive?.speed_float.map { Double($0.floatValue) },
+                odometer: drive?.odometer_in_hundredths_of_a_mile.map { Int($0.int32Value) },
+                timestamp: drive?.timestamp?.getEpochSecond()
+            )
+        }
     }
 
     private func fetch<Value: Equatable & Sendable>(_ category: DiagnosticCategory, map: (VehicleData) -> Value) async -> StateValue<Value> {

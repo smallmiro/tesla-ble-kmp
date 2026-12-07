@@ -42,6 +42,12 @@ extension MonitorEvent {
 /// `Vehicle` 은 Kotlin 객체라 `Sendable` 이 아니다. 연결 루프와 Task 사이로 넘길 때 이 상자에 담는다(접근은 라이브러리가 스레드 안전).
 struct VehicleBox: @unchecked Sendable, Equatable {
     let vehicle: Vehicle
+    let captureIdentity: DriveCaptureIdentity?
+
+    init(vehicle: Vehicle, captureIdentity: DriveCaptureIdentity? = nil) {
+        self.vehicle = vehicle
+        self.captureIdentity = captureIdentity
+    }
 
     static func == (lhs: VehicleBox, rhs: VehicleBox) -> Bool { lhs.vehicle === rhs.vehicle }
 }

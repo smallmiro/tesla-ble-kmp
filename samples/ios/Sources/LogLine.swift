@@ -65,6 +65,7 @@ struct LogLine: Sendable {
         case strings([String])
         case bool(Bool)
         case int(Int)
+        case number(Double)
     }
 
     let kind: String
@@ -97,6 +98,7 @@ struct LogLine: Sendable {
             case .strings(let list): out += "[" + list.map(Self.quote).joined(separator: ",") + "]"
             case .bool(let b): out += b ? "true" : "false"
             case .int(let n): out += String(n)
+            case .number(let n): out += String(n)
             }
         }
         return out + "}"
@@ -143,6 +145,56 @@ struct LogLine: Sendable {
     /// 값, 좌표, 위치 이름, 곡 제목은 이 줄로 올 길이 없다(`14-lib-reading-state.md` A8.3, FR-112).
     static func stateQuery(ts: String, entry: StateLogEntry, startedAt: String? = nil) -> LogLine {
         query(ts: ts, call: "getState(\(entry.category.logName))", result: entry.outcome, summary: entry.summary, startedAt: startedAt)
+    }
+
+    /// Opt-in Solo Drive (SFR-026). Only this typed projection can put speed values in the monitor file.
+    static func driveCapture(ts: String, record: DriveCaptureRecord) -> LogLine {
+        let event: String
+        var fields: [(String, Value?)] = []
+        switch record.event {
+        case .start:
+            event = "start"
+        case .sample(let sampleID, let durationMs, let outcome):
+            event = "sample"
+            fields = [("sampleId", .int(sampleID)), ("durationMs", .int(durationMs))]
+            switch outcome {
+            case .success(let measurement):
+                fields += [
+                    ("result", .string("Success")),
+                    ("speed", measurement.speed.map(Value.int)),
+                    ("speedFloat", finiteNumber(measurement.speedFloat)),
+                    ("freshness", .string(measurement.freshness.rawValue)),
+                    ("referenceMph", finiteNumber(measurement.referenceMph)),
+                ]
+            case .uncertain(let reason): fields += resultFields("Uncertain", reason)
+            case .failure(let reason): fields += resultFields("Failure", reason)
+            case .notSent(let reason): fields += resultFields("NotSent", reason)
+            }
+        case .pause(let reason):
+            event = "pause"
+            fields = [("reason", .string(reason.rawValue))]
+        case .resume:
+            event = "resume"
+        case .stop(let reason, let sampleCount, let driveAttempts):
+            event = "stop"
+            fields = [
+                ("reason", .string(reason.rawValue)),
+                ("sampleCount", .int(sampleCount)),
+                ("driveAttempts", .int(driveAttempts)),
+            ]
+        }
+        return make(ts, "driveCapture", [
+            ("event", .string(event)), ("runId", .string(record.runID.uuidString)), ("route", .string(record.route.rawValue)),
+        ] + fields)
+    }
+
+    private static func finiteNumber(_ value: Double?) -> Value? {
+        guard let value, value.isFinite else { return nil }
+        return .number(value)
+    }
+
+    private static func resultFields(_ result: String, _ reason: DriveCaptureReason) -> [(String, Value?)] {
+        [("result", .string(result)), ("reason", .string(reason.rawValue))]
     }
 
     /// 앱 상태 줄(`kind: app`). `event` 로 가른다: `scenePhase`(`phase`: active, inactive, background),

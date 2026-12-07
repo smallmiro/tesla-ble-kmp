@@ -36,9 +36,14 @@ struct AppNavigation: Equatable {
     }
 }
 
-/// 넓은 화면 배치 규칙(SFR-024). 기기 종류, 방향, 접힘 각도는 보지 않고 크기 클래스와 쓸 수 있는 너비만 본다.
+/// 넓은 화면 배치 규칙(SFR-024). 반접힘에서는 시스템이 알려 준 힌지 영역을 피해 한쪽에 탭 화면을 놓는다.
 enum DuoLayout {
     enum Mode: Equatable { case phone, twoPane }
+
+    struct Placement {
+        let mode: Mode
+        let frame: CGRect
+    }
 
     /// 두 영역에 필요한 최소 너비(pt): 왼쪽 최소 260 + 오른쪽 최소 280. 접는 폰 안쪽 화면(669pt)에서 오른쪽 도크 안전 영역을 뺀 너비도 들어오게 잡았다. 안전 영역을 뺀 쓸 수 있는 너비로 잰다.
     static let twoPaneMinWidth: CGFloat = 540
@@ -50,6 +55,30 @@ enum DuoLayout {
     /// 가로 크기 클래스가 regular 이고 너비가 충분할 때만 두 영역. 그 밖에는 폰 배치(탭).
     static func mode(isRegularWidth: Bool, width: CGFloat) -> Mode {
         isRegularWidth && width >= twoPaneMinWidth ? .twoPane : .phone
+    }
+
+    static func placement(isRegularWidth: Bool, in bounds: CGRect, halfOpen: Bool = false, division: CGRect? = nil) -> Placement {
+        if halfOpen {
+            let frame = division.map { largerSide(of: bounds, dividedBy: $0) } ?? bounds
+            return Placement(mode: .phone, frame: frame)
+        }
+        return Placement(mode: mode(isRegularWidth: isRegularWidth, width: bounds.width), frame: bounds)
+    }
+
+    private static func largerSide(of bounds: CGRect, dividedBy division: CGRect) -> CGRect {
+        let hinge = bounds.intersection(division)
+        guard !hinge.isNull else { return bounds }
+        let first: CGRect
+        let second: CGRect
+        if division.height >= division.width {
+            first = CGRect(x: bounds.minX, y: bounds.minY, width: hinge.minX - bounds.minX, height: bounds.height)
+            second = CGRect(x: hinge.maxX, y: bounds.minY, width: bounds.maxX - hinge.maxX, height: bounds.height)
+        } else {
+            first = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: hinge.minY - bounds.minY)
+            second = CGRect(x: bounds.minX, y: hinge.maxY, width: bounds.width, height: bounds.maxY - hinge.maxY)
+        }
+        let side = first.width * first.height >= second.width * second.height ? first : second
+        return side.isEmpty ? bounds : side
     }
 
     /// 왼쪽 영역 너비: 전체의 40%, 260 ~ 520pt.

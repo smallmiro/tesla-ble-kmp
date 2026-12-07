@@ -459,7 +459,7 @@ final class StateDiagnosticsModel: ObservableObject {
         }
         // 키를 바꾸는 중이거나 다른 탭의 키 동작이 도는 중이면 시작하지 않는다.
         if otherOperationRunning() || gate.activeOperations > ownOperations || !gate.beginOperation() {
-            notice = "다른 키 동작이 진행 중이라 지금은 조회하지 않습니다. 끝난 뒤 다시 누르세요"
+            notice = "다른 차량 작업이 진행 중이라 지금은 조회하지 않습니다. 끝난 뒤 다시 누르세요"
             return
         }
         ownOperations += 1

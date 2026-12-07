@@ -38,6 +38,7 @@ final class KeyControlModel: ObservableObject {
     var replaceConfirmation: ControlButton.Confirmation { KeyReplacement.confirmation(corrupted: inputs.keyCorrupted) }
 
     private let backend: KeyControlBackend
+    private let gate: KeyOperationGate
     /// 연결이 바뀔 때마다 올라간다. 늦게 끝난 호출이 새 연결의 상태를 덮지 않게 한다.
     private var generation = 0
     /// 새 연결에서 아직 등록 확인(자동)을 하지 않았다.
@@ -48,12 +49,13 @@ final class KeyControlModel: ObservableObject {
     private static let maxResults = 100
     private static let autoRetrySeconds = 5
 
-    init(backend: KeyControlBackend) {
+    init(backend: KeyControlBackend, gate: KeyOperationGate = KeyOperationGate()) {
         self.backend = backend
+        self.gate = gate
     }
 
     convenience init(engine: MonitorEngine) {
-        self.init(backend: LiveKeyControlBackend(engine: engine))
+        self.init(backend: LiveKeyControlBackend(engine: engine), gate: engine.keyGate)
     }
 
     // MARK: - 입력 변화 (MonitorModel 이 부른다)
@@ -122,13 +124,20 @@ final class KeyControlModel: ObservableObject {
 
     // MARK: - 한 번에 하나
 
-    private func exclusive(_ body: @MainActor () async -> ()) async {
+    private func exclusive(reservesOperation: Bool = true, automatic: Bool = false, _ body: @MainActor () async -> ()) async {
         guard !inputs.busy else { return }
+        if reservesOperation, !gate.beginOperation() {
+            if !automatic { add("차량 작업", "다른 차량 작업이 진행 중입니다. 끝난 뒤 다시 누르세요", .warn) }
+            return
+        }
         inputs.busy = true
         await body()
+        if reservesOperation { gate.endOperation() }
         inputs.busy = false
         checkIfNeeded() // 바쁜 사이에 놓친 자동 확인
     }
+
+    func captureSlotReleased() { checkIfNeeded() }
 
     /// 키가 준비되고 키를 가진 연결이 있다.
     private var canCheck: Bool { inputs.keyReady && inputs.connected && inputs.hasKey }
@@ -142,7 +151,7 @@ final class KeyControlModel: ObservableObject {
     private func autoCheck(isRetry: Bool = false) async {
         let gen = generation
         var ran = false
-        await exclusive { [self] in
+        await exclusive(automatic: true) { [self] in
             // 기다리는 사이에 조건이 바뀌었을 수 있다. 여기서(바쁨을 잡은 뒤) 한 번만 소비한다.
             guard canCheck, isRetry ? inputs.enrollment == .unknown : needsCheck else { return }
             needsCheck = false
@@ -285,7 +294,7 @@ final class KeyControlModel: ObservableObject {
             add("키 삭제 후 다시 만들기", "보내지 않음: 지금은 할 수 없습니다(키가 준비되지 않았거나 다른 호출이 진행 중)", .warn)
             return
         }
-        await exclusive { [self] in
+        await exclusive(reservesOperation: false) { [self] in
             let outcome = await backend.replaceKey()
             if outcome.dropsConnectionState {
                 generation += 1
