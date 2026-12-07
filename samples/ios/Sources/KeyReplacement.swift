@@ -206,6 +206,7 @@ final class KeyOperationGate: @unchecked Sendable {
     private let lock = NSLock()
     private var operations = 0
     private var replacing = false
+    private var capturing = false
     private var intent: ConnectionIntent?
 
     /// 교체 중에 사용자가 누른 연결·끊기. 마지막 것이 이긴다(SFR-012: 끊기는 자동 재연결도 멈춘다).
@@ -217,7 +218,7 @@ final class KeyOperationGate: @unchecked Sendable {
     /// 키를 쓰는 동작(등록·명령·조회)이 시작한다. 키를 바꾸는 중이면 `false`.
     func beginOperation() -> Bool {
         lock.withLock {
-            if replacing { return false }
+            if replacing || capturing { return false }
             operations += 1
             return true
         }
@@ -225,10 +226,21 @@ final class KeyOperationGate: @unchecked Sendable {
 
     func endOperation() { lock.withLock { operations = max(0, operations - 1) } }
 
+    /// 자동 수집은 한 조회 동안만 호출 슬롯을 쓴다. 앞서 시작한 작업에는 양보한다.
+    func beginCaptureOperation() -> Bool {
+        lock.withLock {
+            guard !replacing, !capturing, operations == 0 else { return false }
+            capturing = true
+            return true
+        }
+    }
+
+    func endCaptureOperation() { lock.withLock { capturing = false } }
+
     /// 키 교체가 시작한다. 키를 쓰는 동작이 돌거나 이미 바꾸는 중이면 `false`.
     func beginReplace() -> Bool {
         lock.withLock {
-            if replacing || operations > 0 { return false }
+            if replacing || capturing || operations > 0 { return false }
             replacing = true
             intent = nil
             return true

@@ -63,9 +63,9 @@ Status: iOS built (`0.5.0 (27)`), unit tests pass, real-device check pending. An
 
 The Query tab has a manual area where a person calls `getState()` and reads what the car returns. It exists to collect real-car
 facts that `14-lib-reading-state.md` A8.5 lists as unconfirmed (which fields a category carries, the unit of `speed`, whether a
-reply is too large, what a sleeping car does). It is not a product feature: there is no periodic `getState` and no automatic
-retry. Since build 27 there is one button for each of the 12 `StateCategory` values (A8.1); a tap asks for one category, never
-several.
+reply is too large, what a sleeping car does). Each manual button requests one category once per tap. The separate
+solo-drive capture (SFR-026) runs only when the driver starts it. Since build 27 there is one manual button for each of
+the 12 `StateCategory` values (A8.1).
 
 | Rule | Detail |
 |---|---|
@@ -119,27 +119,45 @@ without a vehicle (`Tests/StateDiagnosticsTests.swift`, `Tests/StateCategoriesTe
 
 Status: iOS built (`0.5.0 (27)`), unit tests pass, real-device check pending. Android: planned, same spec.
 
+## Solo-drive capture (SFR-026)
+
+In Query, choose whether the navigation route is active, absent, or unspecified. Start the scenario before driving and
+stop it after parking. A run uses one route label. To compare with and without navigation, record two drives.
+The capture and its controls follow the same app-owned state through tab changes, folding, half-opening, and rotation.
+
+Keep the monitor visible and the iPhone unlocked while driving. The scenario requires the enrolled connection.
+It checks `vehicleStatus(timeout: nil)` and proceeds only on `AWAKE`. It ensures the Infotainment session and calls
+`getState(category: .drive, timeout: nil)` once. There are at least 10 seconds from a completed attempt to the next
+attempt. Busy, inactive, or disconnected intervals do not queue requests. Stop finishes the scenario from any state
+and late sample results are discarded. The scenario does not send vehicle commands.
+
+The opt-in capture adds typed speed fields to the local JSON Lines log. `speed` and `speedFloat` preserve the
+vehicle values with units unconfirmed. `referenceMph` is an approximate comparison over 15–30 seconds of valid
+distance and time measurements. Missing values stay absent and zero is recorded. The capture does not store the route
+contents, destination, coordinates, VIN, absolute odometer, or full SDK response. See [Log format](#log-format).
+
 ## Wide and foldable screens (SFR-024)
 
 The app follows the large-screen layout of the official Tesla app on the foldable iPhone Duo (app 4.62): on the **inner
 display** it shows two panes, a navigation menu on the left and a large, always visible vehicle on the right with
 quick actions along the bottom; the **outer display** keeps the normal phone layout. The sample does the same with its
-own screens. It uses only the size class and the usable width, so it also applies to an iPad or a split window. It
-never looks at the device model, `UIScreen`, the orientation or the hinge angle, and uses no iOS 27.1 fold API.
+own screens. The size class and usable width determine whether two panes fit. This also applies to iPad and split
+windows. On iOS 27.1 or later, a partially open hinge uses a single pane. Orientation changes recalculate the usable
+space and preserve the selected tab and any active capture.
 
 | Rule | Detail |
 |---|---|
 | Choice | `DuoLayout.mode(isRegularWidth:width:)` (pure, `Tests/DuoLayoutTests.swift`): **two panes** only when the horizontal size class is `regular` **and** the usable width (safe areas excluded) is at least **540 pt**; otherwise the **phone layout**. The width is measured by `ContentView` and re-evaluated whenever it changes (fold, unfold, rotation, split view). The Xcode 27.2 `iPhone Duo` simulator profile has an outer display of 466 x 678 pt and an inner display of 669 x 951 pt (both 3x) |
 | Phone layout | Unchanged: the five tabs Live, Query, Log, Control, Key & Control (SFR-010, SFR-018). Used on the outer display and on ordinary iPhones |
 | Left pane | Width 40% of the usable width, between 260 and 520 pt. It follows the large-screen column of the official Tesla app with only data the app has. **Header:** a large title (the nickname of this phone's key if one is set in the Control tab key list, else "Tesla"; the VIN only masked and small) and one status line from gear, lock and sleep (`HomeHeader`: "parked" for P and "driving" for R, N and D (shown in Korean), then lock and sleep when known). **Two filled rounded cards** with a chevron: **Live detail** (time of the last event) and **Key & Control** (hint of the first unfinished step, or "enrolled"). **Plain rows** without a card: **Lock**, **Doors and trunk**, **Sleep**, **Presence** and **Drive** (gear and the speed of the last manual Drive query), each with a grey subtitle from the cluster state or `—` (`HomeStatus`); a tap opens Live detail. Then the plain rows **Query** (outcome and time of the last `vehicleStatus()`), **Log** (lines written) and **Control** (connection), which open their pages. The open page is a filled card without chevron and opens in place under the menu (the menu area shrinks and scrolls); the pages are the same views as the phone tabs (no copies), and Key & Control leaves the command confirmation to the right pane (`ownsCommandDialog: false`). **Footer:** the app build and, only if the last manual Drive query returned it, the odometer (raw, in 1/100 mile, with its age). Nothing is invented: no battery, climate, location, camera or model name. |
-| Right pane | The header with the link state and the settings button (the gear stays clear of the right dock), the gear row P R N D, and the **speed**: the raw number of the **last successful manual Drive query of this connection** with "unit unconfirmed" and its age (for example 12 seconds ago); before any such query `—` and a hint to use the Query tab. The app still never calls `getState()` by itself and never calls `wakeUp()` for this (SFR-023). Below: the three-quarter car photo with its callouts (lock, frunk, trunk, charge port), the hint and the latest result line, and the action row. Tapping the car or the closure line opens the detail sheet; the gear button opens the VIN and connection sheet. |
+| Right pane | The header with the link state and the settings button (the gear stays clear of the right dock), the gear row P R N D, and the **speed**: the raw number of the **last successful manual Drive query of this connection** with "unit unconfirmed" and its age (for example 12 seconds ago); before any such query `—` and a hint to use the Query tab. This speed display uses only the manual query (SFR-023). Below: the three-quarter car photo with its callouts (lock, frunk, trunk, charge port), the hint and the latest result line, and the action row. Tapping the car or the closure line opens the detail sheet; the gear button opens the VIN and connection sheet. |
 | Callouts and actions | **Callouts:** a lock icon centred above the photo with a thin vertical line down to the roof (`LockCallout`: closed padlock when locked and a tap unlocks, open padlock when unlocked and a tap locks, off when the state is unknown), top left a two-line label, small grey "Open" over bold "Frunk" (shown in Korean), with a thin vertical line down to the hood (asks first), top right "Open/Close" over bold "Trunk" with a line down to the rear; beside the rear a **charge-port bolt** with a short horizontal line, red when open and grey otherwise, not tappable; an open frunk or trunk also gets a red icon where its line meets the car, and each open door a small red door icon with a short line at that door's position. **Action row** along the bottom, plain icon and label: **Wake up** and **Close trunk** (`QuickControls.actionRow`; Auto secure is Model X only, which Key & Control also keeps under "other models", so it is not here; Remote drive is never one tap). Every button is an existing Key & Control button sent through the **same `KeyControlModel.press`**: on only when step 4 is on (dimmed otherwise, with the same orange hint once), a VCSEC session is ensured, the command is sent once, `vehicleStatus()` follows, `Uncertain` is never resent (5. Key & Control Tab), and the enrollment state is checked again when the two-pane layout starts. No new command: no horn, flash or climate. |
 | Car photos | `ClusterPhoto.photo(for:)` picks the photo from the same `DuoLayout.Mode`: the **phone layout** (ordinary iPhones, the Duo outer display) uses the top-down `ClusterCarTop` (front at the top), the **two-pane layout** (the Duo inner display, iPad) uses the front-left three-quarter `ClusterCarSide` (front lower left, rear upper right). Open parts are shown **with red icons only** (`OpenMarker` from `ClusterState.openMarkers(on:)`, in part order): four doors, frunk, trunk, charge port. A closed part has no icon, and neither has a part whose state is unknown (the summary text covers it). No door animation, no part overlays. Icon positions are one normalized table per photo (`ClusterPhoto.spot(_:)`, x and y from 0 to 1 from the top left, with unit tests for bounds and order); replacing a photo means editing the table, not the views. The phone photo has no callouts or lines, a tap opens the detail sheet, and the stale dimming is kept. The photos are JPEG in `Assets.xcassets` (900 x 1350 and 1350 x 900, about 100 and 150 KB). Their black background sits on a dark rounded panel that merges with the black screen (the app is always dark), and the callout text uses light colours on that panel. Doors on the far side of the car are not visible in the three-quarter photo, so their icons point at the far edge of the glass roof |
-| Tab bar | The five tabs stay as the native `TabView`, shared by both layouts. On the Duo inner display the system draws it as a vertical rail along the right edge, under the status and sensor dock (seen on the iOS 27.2 simulator); the sample uses no iOS 27.1 API and no custom rail. Choosing a tab sets the same `AppNavigation`: Live is the first screen above; Query, Log, Control and Key & Control open that page in the left pane while the car stays; the rail highlight and the left menu follow the same selection. In two-pane mode only the selected tab draws the two panes (the other tabs are empty), so switching tabs rebuilds the panes; the open sheets and the memo are kept by `ScreenContinuity`. |
+| Tab bar | The five tabs stay as the native `TabView`, shared by both layouts. On the Duo inner display the system draws it as a vertical rail along the right edge, under the status and sensor dock (seen on the iOS 27.2 simulator); the system controls the rail. Choosing a tab sets the same `AppNavigation`: Live is the first screen above; Query, Log, Control and Key & Control open that page in the left pane while the car stays; the rail highlight and the left menu follow the same selection. In two-pane mode only the selected tab draws the two panes (the other tabs are empty), so switching tabs rebuilds the panes; the open sheets and the memo are kept by `ScreenContinuity`. |
 | Safe areas | Content stays inside the safe area; only the background of the right pane runs to the screen edge. The inner display of the Duo has its status and sensor dock on the **right** edge, so the right inset is larger than the left: nothing is placed under it |
 | Theme | The app is **always in dark mode**, whatever the phone's light or dark setting: every tab, both panes, sheets and alerts. It is set once with `UIUserInterfaceStyle = Dark` in the generated `Info.plist` (`project.yml`, both targets), so no screen needs its own colour scheme; a unit test pins the key. The system colours (`systemBackground` and the like) therefore resolve to their dark values. Android is not changed |
 | Staying put | One value, `AppNavigation`, is the selection of both layouts: the phone tab and the left page map to each other (`tab` / `pane`, tested), so a fold or unfold keeps the selected section. The page "Live detail" is remembered but shows the Live tab on the phone layout. `ScreenContinuity`, held by `ContentView`, keeps the open Live sheets and the Log memo text across the change, because the two layouts are different view trees. The key operation sheets and dialogs are driven by `KeyControlModel`, which lives in the monitor. Not kept: scroll positions, text focus, the Query interval draft (it is reset to the current interval whenever the page appears, as when switching tabs today) and the "other models" disclosure |
-| Not handled | A partly folded posture gets no special handling; the check is that nothing important sits under the fold. Hinge reserved regions, `ArrangementView` and `onHingeChange` (iOS 27.1) are not used |
+| Partly open | Use the tab layout. If UIKit reports an active division region, keep the tabs and their controls on the larger usable side of a vertical or horizontal division. If region geometry is unavailable, use the ordinary safe area. Capture state belongs to the app and continues through posture and layout changes |
 
 The decision and the mapping are pure and unit tested without a vehicle (`Tests/DuoLayoutTests.swift`). The screens are
 checked with the real-device checklist in `samples/ios/README.md` (SFR-024). The simulator cannot be folded without the
@@ -180,6 +198,11 @@ is a `session` line with `platform`, `app` (version and build), `os`, `phone` mo
 - `observe`: library lines with tag `observe` (already VIN-masked by the library). BLE `TX:`/`RX:` lines are never written.
 - `link.state`: `connecting`, `connected`, `disconnected`, `backoff`, `stopped`.
 - `app` (iOS only so far, see "Additions since build 18" below): app and device state around the link, told apart by `event`.
+- `driveCapture` (iOS, SFR-026): records share a `runId` and a `route` label (`unspecified`, `absent`, `active`).
+  `event` is `start`, `sample`, `pause`, `resume`, or `stop`. A sample includes `sampleId`, `result`,
+  `durationMs`, and a fixed reason when needed. A successful sample can also include `speed`, `speedFloat`,
+  `freshness` (`fresh`, `repeated`, `unknown`), and `referenceMph`. The stop record reports `sampleCount` and
+  `driveAttempts`. Treat a run without a stop record as incomplete.
 
 Field notes (both apps write the same names and order, except the iOS-only additions below):
 

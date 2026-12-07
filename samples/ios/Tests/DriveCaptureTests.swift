@@ -1,0 +1,259 @@
+import XCTest
+@testable import TeslableSample
+
+@MainActor
+final class DriveCaptureTests: XCTestCase {
+    private let clock = ManualClock()
+    private let gate = KeyOperationGate()
+    private let backend = CaptureBackendStub()
+
+    private func makeModel() -> DriveCaptureModel {
+        let model = DriveCaptureModel(backend: backend, gate: gate, now: { [clock] in clock.now }, sleep: { [clock] in
+            try await clock.sleep($0)
+        })
+        model.foregroundChanged(true)
+        model.enrollmentChanged(.enrolled)
+        return model
+    }
+
+    func testCaptureWaitsTenSecondsAfterAnAttemptCompletes() async {
+        let model = makeModel()
+        let hold = TestGate()
+        backend.link.hold = (.drive, hold)
+        model.route = .active
+        model.start()
+        model.start()
+        await waitFor { self.backend.link.calls == [.sleep, .session, .drive] }
+        clock.advance(by: 25)
+        hold.release()
+        await waitFor { self.clock.sleeperCount == 1 }
+
+        XCTAssertEqual(backend.records.map { $0["event"] as? String }, ["start", "sample"])
+        XCTAssertEqual(backend.records[1]["durationMs"] as? Int, 25_000)
+        XCTAssertEqual(backend.records[1]["speed"] as? Int, 0)
+        XCTAssertEqual(backend.records[1]["route"] as? String, "active")
+        clock.advance(by: 9)
+        XCTAssertEqual(backend.link.calls.count, 3)
+        clock.advance(by: 1)
+        await waitFor { self.backend.link.calls.count == 6 }
+        model.stop()
+        model.stop()
+        XCTAssertEqual(backend.records.last?["event"] as? String, "stop")
+        XCTAssertEqual(backend.records.last?["driveAttempts"] as? Int, 2)
+    }
+
+    func testStopReleasesTheRunButDiscardsOldResultsAtEverySDKBoundary() async {
+        for step in CaptureLinkStub.Step.allCases {
+            backend.reset()
+            let model = makeModel()
+            let hold = TestGate()
+            backend.link.hold = (step, hold)
+            model.start()
+            await waitFor { self.backend.link.calls.last == step }
+
+            model.stop()
+            XCTAssertEqual(backend.records.map { $0["event"] as? String }, ["start", "stop"])
+            XCTAssertFalse(gate.beginOperation(), "an in-flight call still owns the slot")
+            model.start()
+            XCTAssertEqual(backend.records.count, 2)
+            hold.release()
+            await waitFor { model.canStart }
+            XCTAssertEqual(backend.link.calls.last, step)
+            XCTAssertEqual(backend.records.count, 2)
+        }
+    }
+
+    func testReconnectRequiresEnrollmentAndKeepsTheSameRunAndFutureCadence() async {
+        let model = makeModel()
+        let first = backend.link
+        let hold = TestGate()
+        first.hold = (.sleep, hold)
+        model.start()
+        await waitFor { first.calls == [.sleep] }
+
+        backend.connected = false
+        model.linkChanged()
+        backend.link = CaptureLinkStub()
+        backend.connected = true
+        model.linkChanged()
+        hold.release()
+        await waitFor { self.clock.sleeperCount == 1 }
+        clock.advance(by: 10)
+        await waitFor { self.clock.sleeperCount == 1 }
+        XCTAssertTrue(backend.link.calls.isEmpty)
+
+        model.enrollmentChanged(.enrolled)
+        clock.advance(by: 10)
+        await waitFor { self.backend.records.last?["event"] as? String == "sample" }
+        model.stop()
+        XCTAssertEqual(first.calls, [.sleep])
+        XCTAssertEqual(backend.link.calls, [.sleep, .session, .drive])
+        XCTAssertEqual(Set(backend.records.compactMap { $0["runId"] as? String }).count, 1)
+        XCTAssertEqual(backend.records.map { $0["event"] as? String }, ["start", "pause", "resume", "sample", "stop"])
+    }
+
+    func testBackgroundAndIdentityChangeDiscardAQueryEvenIfTheAppResumesQuickly() async {
+        let model = makeModel()
+        let hold = TestGate()
+        backend.link.hold = (.drive, hold)
+        model.start()
+        await waitFor { self.backend.link.calls.last == .drive }
+        model.foregroundChanged(false)
+        model.foregroundChanged(true)
+        hold.release()
+        await waitFor { self.clock.sleeperCount == 1 }
+        XCTAssertFalse(backend.records.contains { $0["event"] as? String == "sample" })
+
+        backend.identity = DriveCaptureIdentity(vehicle: "sample", keyGeneration: 2)
+        model.linkChanged()
+        XCTAssertEqual(backend.records.last?["event"] as? String, "stop")
+        XCTAssertEqual(backend.records.last?["reason"] as? String, "identityChanged")
+    }
+
+    func testEngineProtectionTransitionRejectsTheLateSampleBeforeUIUpdatesArrive() async {
+        let model = makeModel()
+        let hold = TestGate()
+        backend.link.hold = (.drive, hold)
+        model.start()
+        await waitFor { self.backend.link.calls.last == .drive }
+        backend.protectionGeneration += 1
+        hold.release()
+        await waitFor { self.clock.sleeperCount == 1 }
+        XCTAssertEqual(backend.records.map { $0["event"] as? String }, ["start", "pause"])
+        XCTAssertEqual(backend.records.last?["reason"] as? String, "locked")
+        model.stop()
+    }
+
+    func testInactiveApplicationBlocksTheNextCallBeforeTheSceneUpdateArrives() async {
+        let model = makeModel()
+        let hold = TestGate()
+        backend.link.hold = (.session, hold)
+        model.start()
+        await waitFor { self.backend.link.calls.last == .session }
+        backend.foregroundAvailable = false
+        hold.release()
+        await waitFor { self.clock.sleeperCount == 1 }
+        XCTAssertEqual(backend.link.calls, [.sleep, .session])
+        XCTAssertEqual(backend.records.map { $0["event"] as? String }, ["start", "pause"])
+        XCTAssertEqual(backend.records.last?["reason"] as? String, "inactive")
+        model.stop()
+    }
+
+    func testCaptureDefersToARegularOperationAndPreflightDoesNotCountAsAStateRequest() async {
+        let model = makeModel()
+        XCTAssertTrue(gate.beginOperation())
+        model.start()
+        await waitFor { self.clock.sleeperCount == 1 }
+        XCTAssertTrue(backend.link.calls.isEmpty)
+        gate.endOperation()
+
+        backend.link.sleepStatus = .asleep
+        clock.advance(by: 10)
+        await waitFor { self.backend.records.last?["event"] as? String == "sample" }
+        XCTAssertEqual(backend.link.calls, [.sleep])
+        XCTAssertEqual(backend.records.last?["result"] as? String, "NotSent")
+        XCTAssertEqual(backend.records.last?["reason"] as? String, "asleep")
+        model.stop()
+        XCTAssertEqual(backend.records.last?["driveAttempts"] as? Int, 0)
+        XCTAssertEqual(backend.records.last?["sampleCount"] as? Int, 1)
+    }
+
+    func testReferenceNeedsAContiguousFreshWindowAndLogOmitsSensitiveInputs() throws {
+        var reference = DriveCaptureReference()
+        let first = reference.measure(.init(speed: 0, speedFloat: nil, odometer: 1000, timestamp: 1_700_000_000))
+        XCTAssertEqual(first.speed, 0)
+        XCTAssertEqual(first.freshness, .unknown)
+        XCTAssertNil(first.speedFloat)
+        XCTAssertNil(first.referenceMph)
+        let second = reference.measure(.init(speed: 36, speedFloat: .infinity, odometer: 1010, timestamp: 1_700_000_010))
+        XCTAssertNil(second.speedFloat)
+        XCTAssertNil(second.referenceMph)
+        let third = reference.measure(.init(speed: 36, speedFloat: 36.25, odometer: 1020, timestamp: 1_700_000_020))
+        XCTAssertEqual(third.referenceMph, 36)
+        let repeated = reference.measure(.init(speed: 36, speedFloat: 36.25, odometer: 1020, timestamp: 1_700_000_020))
+        XCTAssertEqual(repeated.freshness, .repeated)
+        XCTAssertNil(repeated.referenceMph)
+        let missing = reference.measure(.init(speed: nil, speedFloat: nil, odometer: nil, timestamp: nil))
+        XCTAssertEqual(missing.freshness, .unknown)
+        let reversed = reference.measure(.init(speed: 1, speedFloat: .nan, odometer: 1, timestamp: 1_699_999_999))
+        XCTAssertNil(reversed.referenceMph)
+
+        let json = LogLine.driveCapture(
+            ts: "test",
+            record: .init(runID: UUID(), route: .absent, event: .sample(sampleID: 1, durationMs: 50, outcome: .success(third)))
+        ).toJSON()
+        let data = try XCTUnwrap(json.data(using: .utf8))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), [
+            "ts", "kind", "event", "runId", "route", "sampleId", "durationMs", "result", "speed",
+            "speedFloat", "freshness", "referenceMph",
+        ])
+        XCTAssertEqual(object["speedFloat"] as? Double, 36.25)
+        XCTAssertEqual(object["referenceMph"] as? Double, 36)
+    }
+
+    private func waitFor(_ condition: @MainActor () -> Bool, line: UInt = #line) async {
+        let until = ContinuousClock.now + .seconds(3)
+        while !condition(), ContinuousClock.now < until { try? await Task.sleep(for: .milliseconds(2)) }
+        XCTAssertTrue(condition(), line: line)
+    }
+}
+
+@MainActor
+private final class CaptureBackendStub: DriveCaptureBackend {
+    var identity = DriveCaptureIdentity(vehicle: "sample", keyGeneration: 1)
+    var connected = true
+    var link = CaptureLinkStub()
+    var foregroundAvailable = true
+    var protectionAvailable = true
+    var protectionGeneration = 0
+    var records: [[String: Any]] = []
+
+    var connection: DriveCaptureConnection? {
+        connected ? DriveCaptureConnection(id: ObjectIdentifier(link), link: link, protectionGeneration: protectionGeneration) : nil
+    }
+
+    func write(_ record: DriveCaptureRecord) {
+        let json = LogLine.driveCapture(ts: "test", record: record).toJSON()
+        if let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] { records.append(object) }
+    }
+
+    func reset() {
+        identity = DriveCaptureIdentity(vehicle: "sample", keyGeneration: 1)
+        link = CaptureLinkStub()
+        connected = true
+        foregroundAvailable = true
+        protectionAvailable = true
+        protectionGeneration = 0
+        records.removeAll()
+    }
+}
+
+@MainActor
+private final class CaptureLinkStub: DriveCaptureLink {
+    enum Step: CaseIterable { case sleep, session, drive }
+
+    var calls: [Step] = []
+    var hold: (Step, TestGate)?
+    var sleepStatus = SleepRead.awake
+
+    func readSleep() async -> SleepRead {
+        await append(.sleep)
+        return sleepStatus
+    }
+
+    func ensureInfotainmentSession() async -> StateSessionOutcome {
+        await append(.session)
+        return .ready
+    }
+
+    func readDrive() async -> DriveCaptureFetch {
+        await append(.drive)
+        return .success(.init(speed: 0, speedFloat: 0, odometer: 1000, timestamp: 1_700_000_000))
+    }
+
+    private func append(_ step: Step) async {
+        calls.append(step)
+        if let (held, gate) = hold, step == held { await gate.wait() }
+    }
+}

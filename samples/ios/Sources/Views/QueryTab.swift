@@ -12,6 +12,7 @@ struct QueryTab: View {
     var body: some View {
         Form {
             Section { LinkBanner(monitor: monitor).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+            DriveCaptureSection(model: monitor.capture)
             Section("주기") {
                 Text("연결돼 있는 동안 \(monitor.pollSeconds)초마다 vehicleStatus(), keySummary(), listKeys() 를 조회합니다. 깨우지 않습니다.")
                     .font(.footnote)
@@ -41,6 +42,52 @@ struct QueryTab: View {
         .tickingNow($now)
         .onAppear { secondsText = String(monitor.pollSeconds) }
         .onChange(of: monitor.pollSeconds) { secondsText = String($0) }
+    }
+}
+
+private struct DriveCaptureSection: View {
+    @ObservedObject var model: DriveCaptureModel
+
+    var body: some View {
+        Section("주행 수집") {
+            if !model.isRunning {
+                Picker("내비 경로", selection: $model.route) {
+                    ForEach(DriveCaptureRoute.allCases) { route in
+                        Text(route.title).tag(route)
+                    }
+                }
+                Button("시나리오 시작") { model.start() }
+                    .disabled(!model.canStart)
+                    .accessibilityIdentifier("driveCaptureStart")
+                Text("출발 전 시작하고 주차 후 종료하세요. 앱을 앞 화면에 두면 약 10초 간격으로 조회하며 속도값은 이 기기의 로그에 저장됩니다.")
+                    .font(.footnote)
+                if model.draining {
+                    Text("이전 조회를 정리하는 중").font(.footnote).foregroundStyle(.secondary)
+                } else if let reason = model.readiness {
+                    Text(reason.title).font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Button("시나리오 종료") { model.stop() }
+                    .accessibilityIdentifier("driveCaptureStop")
+                if let route = model.runningRoute {
+                    Text(route.title).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            switch model.phase {
+            case .idle: EmptyView()
+            case .running: Label("수집 중", systemImage: "record.circle")
+            case .paused(let reason): Label("일시정지: \(reason.title)", systemImage: "pause.circle")
+            case .finished(let reason): Label(reason.title, systemImage: "stop.circle")
+            }
+            if model.phase != .idle {
+                Text("조회 시도 \(model.driveAttempts)회 · 결과 \(model.sampleCount)건")
+                    .font(.footnote)
+                if let at = model.lastSampleAt {
+                    Text("마지막 결과 \(Formatting.clockText(at))")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }
 

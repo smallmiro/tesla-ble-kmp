@@ -14,6 +14,8 @@ final class MonitorModel: ObservableObject {
     let keyControl: KeyControlModel
     /// Query 탭의 상태 진단(SFR-023). 연결·등록·수면 상태의 변화는 `apply` 와 `keyControl` 이 알려 준다.
     let diagnostics: StateDiagnosticsModel
+    /// 주행 수집(SFR-026)은 같은 모델을 모든 Query 배치에서 계속 쓴다.
+    let capture: DriveCaptureModel
 
     @Published var link: LinkState<VehicleBox> = .idle
     @Published var live = LiveState()
@@ -46,10 +48,21 @@ final class MonitorModel: ObservableObject {
             (control?.busy ?? false) || (keyControl?.inputs.busy ?? false)
         })
         self.diagnostics = diagnostics
+        let capture = DriveCaptureModel(
+            backend: LiveDriveCaptureBackend(engine: engine), gate: engine.keyGate,
+            onSlotReleased: { [weak keyControl] in keyControl?.captureSlotReleased() }
+        )
+        self.capture = capture
         control.onEnrollmentChange = { [weak keyControl] change in keyControl?.enrollmentChangedElsewhere(change) }
         keyControl.onKeyReplaced = { [weak control] in control?.keyReplaced() }
         // 등록 상태는 키·제어 탭이 확인한다. 진단 버튼은 등록이 확인된 키가 있을 때만 켠다.
-        enrollmentSubscription = keyControl.$inputs.sink { diagnostics.enrollmentChanged($0.enrollment == .enrolled) }
+        enrollmentSubscription = keyControl.$inputs
+            .map { $0.connected && $0.hasKey ? $0.enrollment : .unknown }
+            .removeDuplicates()
+            .sink {
+                diagnostics.enrollmentChanged($0 == .enrolled)
+                capture.enrollmentChanged($0)
+            }
         let updates = engine.updates
         Task { [weak self] in
             for await update in updates { self?.apply(update) }
@@ -61,6 +74,7 @@ final class MonitorModel: ObservableObject {
         guard !started else { return }
         started = true
         engine.publishAll()
+        capture.protectionChanged(UIApplication.shared.isProtectedDataAvailable)
         if Self.runningTests { return }
         // 잠금 해제로 키 저장소가 열리면 기다리던 재연결을 바로 시도한다(`13-lib-pairing.md` §Key accessibility).
         let engine = engine
@@ -78,18 +92,23 @@ final class MonitorModel: ObservableObject {
         switch update {
         case .link(let state):
             link = state
+            capture.linkChanged()
             var hasKey = false
             if case .connected(let box) = state { hasKey = box.vehicle.hasKey }
             keyControl.connectionChanged(connected: isConnected, hasKey: hasKey)
             diagnostics.connectionChanged(connected: isConnected, hasKey: hasKey)
+        case .captureConnection: capture.linkChanged()
+        case .captureProtection(let available): capture.protectionChanged(available)
         case .live(let state): live = state
         case .queries(let results): queries = results
         case .sessions(let text): sessions = text
         case .key(let status):
             keyStatus = status
+            capture.linkChanged()
             keyControl.keyChanged(status.state)
         case .vin(let vin):
             savedVin = vin
+            capture.linkChanged()
             if !vinKnown { vinKnown = true }
             keyControl.vinChanged(saved: vin != nil)
         case .pollSeconds(let seconds): pollSeconds = seconds
@@ -100,6 +119,7 @@ final class MonitorModel: ObservableObject {
 
     /// 앱 화면 상태가 바뀌었다(`ContentView` 가 부른다). 시험 중에는 기록하지 않는다.
     func scenePhaseChanged(_ phase: String) {
+        capture.foregroundChanged(phase == "active")
         if Self.runningTests { return }
         engine.noteScenePhase(phase)
     }
