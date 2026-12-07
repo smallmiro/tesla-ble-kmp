@@ -2701,7 +2701,7 @@ message PreconditionSchedule {
 <tr><td>インフォテインメントの状態クエリ <code>getState(category)</code>、12 カテゴリ</td><td>M5 (残りより先)</td><td><span class="badge ok">完了</span> FakeVehicle のテストで確認。実車での確認はこれから (#118)</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-getstate">16</a></td></tr>
 <tr><td>接続スキャンの観測 <code>Vehicle.scanObservation</code> (スキャンで見つかるまでの時間、信号強度、オープン試行番号) と観察ログの <code>[connect:scan-hit]</code> 行 (FR-038)</td><td>#134 (M5 とは別)</td><td><span class="badge ok">完了</span> フェイクのコネクターのテストで確認済み、実車確認は未実施</td><td><a href="#ch12-sec-scan-observation">12</a>, <a href="#ch18-sec-observe">18</a></td></tr>
 <tr><td>保存済みセッションのカウンターを使う前に予約: アプリが <code>disconnect()</code> なしで終了した後、次回起動の最初のリクエストが 1 回拒否されることはなくなりました (FR-017, ADR-0016, API の変更なし)</td><td>H17 (M5 とは別)</td><td><span class="badge ok">完了</span> FakeVehicle のテストで確認済み、実車確認は未実施</td><td><a href="#ch17-sec-cache">17</a>, <a href="#ch19-sec-cache">19</a>, <a href="#ch16">16</a></td></tr>
-<tr><td>インフォテインメントのコマンド: 空調、充電と電源、充電ポート、ウィンドウとサンルーフ、ホーンとライト、セントリーとバレーモード、メディア、ソフトウェアアップデート、<code>ping()</code> まで 51 メソッド (FR-034, FR-050–053, FR-060–085, FR-090–092)</td><td>M5</td><td><span class="badge ok">完了</span> FakeVehicle のテストと Swift の型チェックで確認。実車での確認はこれから (#118)</td><td><a href="#ch15-sec-cc">15</a>, <a href="#ch16-sec-invalid-argument">16</a>, <a href="#ch17-sec-swift-commands">17</a></td></tr>
+<tr><td>インフォテインメントのコマンド: 空調、充電と電源、充電ポート、ウィンドウとサンルーフ、ホーンとライト、セントリーとバレーモード、メディア、ソフトウェアアップデート、<code>ping()</code> まで 51 メソッド (FR-034, FR-050–053, FR-060–085, FR-090–092)</td><td>M5</td><td><span class="badge ok">完了</span> FakeVehicle のテストと Swift の型チェックで確認。BLE での音量調整の条件を含め、実車での確認はこれからです (#118)。</td><td><a href="#ch15-sec-cc">15</a>, <a href="#ch16-sec-invalid-argument">16</a>, <a href="#ch17-sec-swift-commands">17</a></td></tr>
 <tr><td>サンプルアプリの空調と充電 (SFR-001, SFR-002, SFR-025)</td><td>M5</td><td><span class="badge ok">完了</span> Android と iOS のサンプルの単体テストで確認。実機での確認はこれから (#118)</td><td>サンプルアプリ仕様 (<code>samples/documents/</code>)</td></tr>
 <tr><td>iOS 用パッケージ: Swift Package Manager、GitHub Release に添付する静的な <code>Teslable.xcframework</code> (ADR-0017)</td><td>M6 第 1 段階</td><td><span class="badge ok">完了</span> <code>1.0.0</code> をリリース済み (タグ <code>v1.0.0</code>、2026-11-15)。公開パッケージを独立したコンシューマーアプリで確認 (実機ビルドとシミュレーターのテスト)</td><td><a href="#ch11-sec-install">インストール</a>, <a href="#ch12-sec-install">12</a>, <a href="#ch17-sec-ios">17</a></td></tr>
 <tr><td>Android と JVM 用パッケージ: Maven Central</td><td>M6 第 2 段階</td><td><span class="badge warn">予定</span> 開発は完了していますが、実際の Android 端末での確認が終わっていません。それまではソースからビルドしてください</td><td><a href="#ch11-sec-install">インストール</a></td></tr>
@@ -4290,9 +4290,10 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 <tr><td><code>mediaPreviousTrack()</code></td><td>FR-091</td><td><code>1203a20100</code></td><td>前のトラック</td></tr>
 <tr><td><code>mediaNextFavorite()</code></td><td>FR-091</td><td><code>12038a0100</code></td><td>次のお気に入り</td></tr>
 <tr><td><code>mediaPreviousFavorite()</code></td><td>FR-091</td><td><code>1203920100</code></td><td>前のお気に入り</td></tr>
-<tr><td><code>toggleMediaPlayback()</code></td><td>FR-091</td><td><code>12027a00</code></td><td><strong>トグル</strong>です: 2 回送ると元の状態に戻ります。<code>Uncertain</code> の後は絶対に再送せず、<code>media_playback_status</code> を読んでください</td></tr>
+<tr><td><code>toggleMediaPlayback()</code></td><td>FR-091</td><td><code>12027a00</code></td><td><strong>トグル</strong>です。結果が <code>Uncertain</code> の場合は <code>getState(StateCategory.MEDIA)</code> を呼び出し、<code>media_state.media_playback_status</code> を読み取ってください。再送すると、最初のトグルによる状態の変化が取り消されることがあります。</td></tr>
 </tbody>
 </table>
+<p>Tesla の Fleet API で <a href="https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands#adjust-volume"><code>adjust_volume</code></a> を使うには、ユーザーが乗車していて、モバイルアクセスが有効になっている必要があります。それぞれの条件が BLE での音量調整にも適用されるかは、実車での確認待ちです (#118)。</p>
 
 <h4 id="ch15-sec-cc-update">ソフトウェアアップデート</h4>
 <table>

@@ -238,9 +238,10 @@
 <tr><td><code>mediaPreviousTrack()</code></td><td>FR-091</td><td><code>1203a20100</code></td><td>Previous track</td></tr>
 <tr><td><code>mediaNextFavorite()</code></td><td>FR-091</td><td><code>12038a0100</code></td><td>Next favourite</td></tr>
 <tr><td><code>mediaPreviousFavorite()</code></td><td>FR-091</td><td><code>1203920100</code></td><td>Previous favourite</td></tr>
-<tr><td><code>toggleMediaPlayback()</code></td><td>FR-091</td><td><code>12027a00</code></td><td>A <strong>toggle</strong>: sent twice, it ends where it started. After <code>Uncertain</code>, never send it again; read <code>media_playback_status</code></td></tr>
+<tr><td><code>toggleMediaPlayback()</code></td><td>FR-091</td><td><code>12027a00</code></td><td>A <strong>toggle</strong>. After <code>Uncertain</code>, call <code>getState(StateCategory.MEDIA)</code> and read <code>media_state.media_playback_status</code>. Retrying the command could undo the first toggle.</td></tr>
 </tbody>
 </table>
+<p>Tesla's Fleet API requires the user to be present and mobile access to be enabled for <a href="https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands#adjust-volume"><code>adjust_volume</code></a>. Whether either requirement applies to BLE volume control is pending real-vehicle verification (#118).</p>
 
 <h3 id="sec-cc-update">Software update</h3>
 <table>

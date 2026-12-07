@@ -3236,7 +3236,7 @@ and `ja/` in the same PR (AGENTS.md §3 rule 13).
 | Infotainment state query `getState(category)`, 12 categories (FR-033, #115, #116; ahead of the rest of M5) | Done (checked with FakeVehicle tests; real-vehicle check pending, #118) | `14-lib-reading-state.md` A8, `16-lib-errors.md` §`getState` results |
 | Connect scan observation `Vehicle.scanObservation` (`ConnectScanObservation`: time to the scan hit, RSSI, open attempt) and the `[connect:scan-hit]` observation log line (FR-038, #134, not part of M5) | Done (checked with fake connector tests; real-vehicle check pending) | `12-lib-getting-started.md` §Connect scan observation, `18-lib-troubleshooting.md` §Observation log (development) |
 | Session cache counter reservation: the cached anti-replay counter is stored before it is used, so the first request after a process ended without `disconnect()` is no longer refused once (FR-017, ADR-0016, issue H17; no API change) | Done (checked with FakeVehicle tests; real-vehicle check pending, analysis scenario N10) | `17-lib-platform-notes.md` §Session cache, `19-lib-architecture.md` §Session cache, `16-lib-errors.md` §Retries and timeouts |
-| Infotainment commands: 51 `Vehicle` methods for climate, charging and power, charge port, body, security, media, software update and `ping()` (FR-034, FR-050–053, FR-060–085, FR-090–092; M5) | Done (checked with FakeVehicle tests and a Swift typecheck; real-vehicle check pending, #118) | `15-lib-commands.md` §Implemented: Infotainment, `16-lib-errors.md` §Invalid arguments, `17-lib-platform-notes.md` §Swift: command arguments |
+| Infotainment commands: 51 `Vehicle` methods for climate, charging and power, charge port, body, security, media, software update and `ping()` (FR-034, FR-050–053, FR-060–085, FR-090–092; M5) | Done (checked with FakeVehicle tests and a Swift typecheck). Real-vehicle checks, including the conditions for BLE volume control, are pending (#118). | `15-lib-commands.md` §Implemented: Infotainment, `16-lib-errors.md` §Invalid arguments, `17-lib-platform-notes.md` §Swift: command arguments |
 | Sample apps: climate and charging in the samples (M5, SFR-001, SFR-002, SFR-025) | Done (Android and iOS sample unit tests; real-device check pending, #118) | `samples/documents/md/05-key-control-tab.md` |
 | Packaging, iOS: Swift Package Manager, a static `Teslable.xcframework` attached to a GitHub Release (M6 stage 1, ADR-0017) | Done (`1.0.0`, tag `v1.0.0`, released 2026-11-15; checked with an isolated consumer app against the published package: device build and simulator tests) | this page, "Installation"; `12-lib-getting-started.md` §Add the library; `17-lib-platform-notes.md` §iOS |
 | Packaging, Android / JVM: Maven Central (M6 stage 2) | **Planned** (development is complete; the Android real-device check is not finished. Build from source until then) | this page, "Installation" |
@@ -5189,7 +5189,11 @@ Friday 32, Saturday 64 (every day 127, weekdays 62). The Go CLI uses the current
 | `mediaPreviousTrack()` | FR-091 | `1203a20100` | |
 | `mediaNextFavorite()` | FR-091 | `12038a0100` | |
 | `mediaPreviousFavorite()` | FR-091 | `1203920100` | |
-| `toggleMediaPlayback()` | FR-091 | `12027a00` | A **toggle**: run twice, it ends where it started. After `Uncertain` never resend; read `media_playback_status` |
+| `toggleMediaPlayback()` | FR-091 | `12027a00` | A **toggle**. After `Uncertain`, call `getState(StateCategory.MEDIA)` and read `media_state.media_playback_status`. Retrying the command could undo the first toggle. |
+
+Tesla's Fleet API requires the user to be present and mobile access to be enabled for
+[`adjust_volume`](https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands#adjust-volume).
+Whether either requirement applies to BLE volume control is pending real-vehicle verification (#118).
 
 ### Software update
 
