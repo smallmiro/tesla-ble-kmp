@@ -197,7 +197,11 @@ Friday 32, Saturday 64 (every day 127, weekdays 62). The Go CLI uses the current
 | `mediaPreviousTrack()` | FR-091 | `1203a20100` | |
 | `mediaNextFavorite()` | FR-091 | `12038a0100` | |
 | `mediaPreviousFavorite()` | FR-091 | `1203920100` | |
-| `toggleMediaPlayback()` | FR-091 | `12027a00` | A **toggle**: run twice, it ends where it started. After `Uncertain` never resend; read `media_playback_status` |
+| `toggleMediaPlayback()` | FR-091 | `12027a00` | A **toggle**. After `Uncertain`, call `getState(StateCategory.MEDIA)` and read `media_state.media_playback_status`. Retrying the command could undo the first toggle. |
+
+Tesla's Fleet API requires the user to be present and mobile access to be enabled for
+[`adjust_volume`](https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands#adjust-volume).
+Whether either requirement applies to BLE volume control is pending real-vehicle verification (#118).
 
 ### Software update
 

@@ -238,9 +238,10 @@
 <tr><td><code>mediaPreviousTrack()</code></td><td>FR-091</td><td><code>1203a20100</code></td><td>前のトラック</td></tr>
 <tr><td><code>mediaNextFavorite()</code></td><td>FR-091</td><td><code>12038a0100</code></td><td>次のお気に入り</td></tr>
 <tr><td><code>mediaPreviousFavorite()</code></td><td>FR-091</td><td><code>1203920100</code></td><td>前のお気に入り</td></tr>
-<tr><td><code>toggleMediaPlayback()</code></td><td>FR-091</td><td><code>12027a00</code></td><td><strong>トグル</strong>です: 2 回送ると元の状態に戻ります。<code>Uncertain</code> の後は絶対に再送せず、<code>media_playback_status</code> を読んでください</td></tr>
+<tr><td><code>toggleMediaPlayback()</code></td><td>FR-091</td><td><code>12027a00</code></td><td><strong>トグル</strong>です。結果が <code>Uncertain</code> の場合は <code>getState(StateCategory.MEDIA)</code> を呼び出し、<code>media_state.media_playback_status</code> を読み取ってください。再送すると、最初のトグルによる状態の変化が取り消されることがあります。</td></tr>
 </tbody>
 </table>
+<p>Tesla の Fleet API で <a href="https://developer.tesla.com/docs/fleet-api/endpoints/vehicle-commands#adjust-volume"><code>adjust_volume</code></a> を使うには、ユーザーが乗車していて、モバイルアクセスが有効になっている必要があります。それぞれの条件が BLE での音量調整にも適用されるかは、実車での確認待ちです (#118)。</p>
 
 <h3 id="sec-cc-update">ソフトウェアアップデート</h3>
 <table>
