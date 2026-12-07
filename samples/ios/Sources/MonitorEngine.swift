@@ -798,12 +798,16 @@ final class LiveStateLink: StateLink, @unchecked Sendable {
 
     /// `14-lib-reading-state.md` A8.3 의 Swift 형태: 값은 `s.value as? VehicleData` 로 꺼내고 숫자는 `KotlinInt?` 로 읽는다.
     func getState(_ category: DiagnosticCategory) async -> StateFetch {
+        await fetch(category) { StateFields.extract(category, from: $0) }
+    }
+
+    private func fetch<Value: Equatable & Sendable>(_ category: DiagnosticCategory, map: (VehicleData) -> Value) async -> StateValue<Value> {
         do {
             let result = try await box.vehicle.getState(category: category.stateCategory, timeout: nil)
             switch onEnum(of: result) {
             case .success(let s):
                 guard let data = s.value as? VehicleData else { return .failure(.other("UnexpectedResultType")) }
-                return .success(StateFields.extract(category, from: data))
+                return .success(map(data))
             case .uncertain(let u): return .uncertain(StateFault(u.error))
             case .failure(let f): return .failure(StateFault(f.error))
             }

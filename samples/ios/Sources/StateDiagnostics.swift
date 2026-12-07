@@ -244,12 +244,14 @@ enum StateSessionOutcome: Equatable, Sendable {
     case failed(StateFault)
 }
 
-/// `getState` 한 번의 결과. 값은 이미 이름 붙은 필드로만 옮겨졌다(`VehicleData` 전체를 들고 다니지 않는다).
-enum StateFetch: Equatable, Sendable {
-    case success([StateField])
+/// `getState` 한 번의 결과. 공개 응답에서 호출자가 쓸 필드만 옮긴다.
+enum StateValue<Value: Equatable & Sendable>: Equatable, Sendable {
+    case success(Value)
     case uncertain(StateFault)
     case failure(StateFault)
 }
+
+typealias StateFetch = StateValue<[StateField]>
 
 // MARK: - 값 표시
 
