@@ -3233,8 +3233,8 @@ and `ja/` in the same PR (AGENTS.md §3 rule 13).
 | Key enrollment (`addKeyRequest`, `sessionInfo`, `addKey`, `removeKey`), VCSEC control (lock, unlock, trunk…) (M4) | Done (real-vehicle check pending) | `13-lib-pairing.md`, `15-lib-commands.md` |
 | Broadcast events `vehicle.events` (`Flow<VehicleEvent>`) and `VehicleStatus.gear` (FR-035, FR-036; issue #91, ahead of M5) | Done (the broadcasts were observed on a real car; the `events` API itself is checked with FakeVehicle tests, real-vehicle check pending) | `14-lib-reading-state.md` B2, `12-lib-getting-started.md` |
 | Key accessibility for a locked iPhone: `KeyAccessibility`, `VehicleKey.accessibility`, `getOrCreate(alias, policy, accessibility)`, `KeyStoreError.Locked` (FR-037, ADR-0014; issue #91). `startSession()` also returns `Locked`, without retrying, when the phone lock blocks a key read earlier, and that cache restore keeps the cache (issue #96) | Done (unit tests with fakes; the Keychain round trip, the Secure Enclave error on a locked iPhone and use on a locked iPhone are checked later on a device) | `13-lib-pairing.md` §Key accessibility, `16-lib-errors.md`, `17-lib-platform-notes.md` §Key storage |
-| Infotainment state query `getState(category)`, 12 categories (FR-033, #115, #116; ahead of the rest of M5) | Done (checked with FakeVehicle tests; real-vehicle check pending, #118) | `14-lib-reading-state.md` A8, `16-lib-errors.md` §`getState` results |
-| Connect scan observation `Vehicle.scanObservation` (`ConnectScanObservation`: time to the scan hit, RSSI, open attempt) and the `[connect:scan-hit]` observation log line (FR-038, #134, not part of M5) | Done (checked with fake connector tests; real-vehicle check pending) | `12-lib-getting-started.md` §Connect scan observation, `18-lib-troubleshooting.md` §Observation log (development) |
+| Infotainment state query `getState(category)`, 12 categories (FR-033, #115, #116; ahead of the rest of M5) | Done (FakeVehicle tests and iOS observations on one car for 11 of 12 categories; remaining checks: #118) | `14-lib-reading-state.md` A8, `16-lib-errors.md` §`getState` results |
+| Connect scan observation `Vehicle.scanObservation` (`ConnectScanObservation`: time to the scan hit, RSSI, open attempt) and the `[connect:scan-hit]` observation log line (FR-038, #134, not part of M5) | Done (fake connector tests and four iOS connections on 2026-11-13 and 2026-11-14; Android device check pending) | `12-lib-getting-started.md` §Connect scan observation, `18-lib-troubleshooting.md` §Observation log (development) |
 | Session cache counter reservation: the cached anti-replay counter is stored before it is used, so the first request after a process ended without `disconnect()` is no longer refused once (FR-017, ADR-0016, issue H17; no API change) | Done (checked with FakeVehicle tests; real-vehicle check pending, analysis scenario N10) | `17-lib-platform-notes.md` §Session cache, `19-lib-architecture.md` §Session cache, `16-lib-errors.md` §Retries and timeouts |
 | Infotainment commands: 51 `Vehicle` methods for climate, charging and power, charge port, body, security, media, software update and `ping()` (FR-034, FR-050–053, FR-060–085, FR-090–092; M5) | Done (checked with FakeVehicle tests and a Swift typecheck). Real-vehicle checks, including the conditions for BLE volume control, are pending (#118). | `15-lib-commands.md` §Implemented: Infotainment, `16-lib-errors.md` §Invalid arguments, `17-lib-platform-notes.md` §Swift: command arguments |
 | Sample apps: climate and charging in the samples (M5, SFR-001, SFR-002, SFR-025) | Done (Android and iOS sample unit tests; real-device check pending, #118) | `samples/documents/md/05-key-control-tab.md` |
@@ -3293,11 +3293,11 @@ Maven Central comes in M6 stage 2. Until then, build inside this repository's Gr
 | iOS simulator framework (library work, sample app) | `./gradlew :sdk:linkDebugFrameworkIosSimulatorArm64` |
 | Sample apps | `samples/android` (Gradle module), `samples/ios` (`xcodegen generate`, see `samples/ios/README.md`) |
 
-### Real-vehicle check pending
+### Real-vehicle checks
 
-Version `1.0.0` includes features that pass the FakeVehicle tests but are not confirmed on a real car yet, notably
-the Infotainment commands and `getState` (checklist: issue #118). Android has not been checked on a real device yet.
-The status table above gives the state of each area.
+iOS observations on one car cover responses for 11 of the 12 Infotainment state categories.
+See `14-lib-reading-state.md` A8.5 for the conditions and limits of these observations. Issue #118 tracks the remaining
+state query and Infotainment command checks. Android real-device checks are pending.
 
 ## Reference files by task
 
@@ -3987,9 +3987,9 @@ Scope: everything the library can read from the vehicle over BLE, in two parts.
   confirmed on a real car. The library delivers the plain VCSEC broadcasts through `Vehicle.events` (`Flow<VehicleEvent>`,
   FR-035, B2); they still never reach a pending request, and the observation log still shows them.
 
-**`getState()` is available** (A8). It is checked with FakeVehicle tests, not yet on a real vehicle (A8.5, #118). Go
-original: VCSEC queries in `05-command-catalog.md` §B and `03-protocol.md` §11–12; `getState` in `05-command-catalog.md`
-§I and `03-protocol.md` §10, §13; transport in `02-ble-transport.md`. Control payloads (lock, trunk, wake, climate,
+**`getState()` is available** (A8). FakeVehicle tests cover it, and iOS observations on one car cover 11 of the 12
+categories (A8.5, #118). Go original: VCSEC queries in `05-command-catalog.md` §B and `03-protocol.md` §11–12;
+`getState` in `05-command-catalog.md` §I and `03-protocol.md` §10, §13; transport in `02-ble-transport.md`. Control payloads (lock, trunk, wake, climate,
 charging, media and the other Infotainment commands) are in `15-lib-commands.md`.
 
 Status labels used in Part B: **Confirmed** = seen on a real vehicle (results note, see Provenance);
@@ -4253,8 +4253,8 @@ library sends none of them and has no API for them.
 
 ## A8. `getState(category)` (Infotainment)
 
-Available (FR-033, #115, #116). It is checked with FakeVehicle tests; **nothing in this section is confirmed on a real
-vehicle yet** (A8.5).
+Available (FR-033, #115, #116). FakeVehicle tests exercise all 12 categories. See A8.5 for what the iOS sample observed
+on one car and what remains to be checked.
 
 ```kotlin
 suspend fun getState(category: StateCategory, timeout: Duration? = null): VehicleResult<VehicleData>
@@ -4491,10 +4491,22 @@ which Go `GetState` points to (`state.go:66-67`):
 
 `native_latitude_d`, `geo_latitude_d` and the other double-precision variants are `TESLEMETRY-EXT`: do not use them.
 
-### A8.5 Not confirmed on a real vehicle (#118)
+### A8.5 Real-vehicle observations and open checks (#118)
 
-- The whole of `getState`: so far it has run only against FakeVehicle.
-- Which fields each category really carries, and how often they update.
+The iOS sample received responses for 11 of the 12 categories on one car (firmware unrecorded):
+
+- Driving and parked: `DRIVE`, `MEDIA`, `MEDIA_DETAIL`, `LOCATION`, `TIRE_PRESSURE` and `PARENTAL_CONTROLS`.
+- Parked, one request each: `CHARGE`, `CLIMATE`, `SOFTWARE_UPDATE`, `CHARGE_SCHEDULE` and `PRECONDITIONING_SCHEDULE`.
+- The one `CLOSURES` request did not receive a reply while another client was active. The largest full response frame
+  across these captures was 436 B. The sample's own requests produced no size fault in these captures.
+- The sample checked the fields it maps. `LOCATION` carried `gps_as_of` in the driving capture but omitted it in the
+  parked capture. The four `tpms_last_seen_pressure_time_*` fields in `TIRE_PRESSURE` appeared in the parked capture and
+  were absent while driving. All 22 repeated `LOCATION` requests returned the same field set. No rate limit was observed
+  at the intervals tested, the shortest of which was 0.9 s.
+
+Items that need more evidence:
+
+- Field availability and update frequency across vehicles and firmware.
 - The unit of `speed` and `speed_float`. Do not assume km/h or mph.
 - What `timestamp` marks: the measurement or the reply. Until that is known, the check in A8.3 is the best available.
 - How long a wake takes, and what a sleeping Infotainment does with a request. The tests model no reply. If a real
@@ -4768,6 +4780,8 @@ Each entry is a dot path from `FromVCSECMessage` to a field the schema does not 
   become real values within about 0.5 s (B3.1). Do not treat those `UNKNOWN` values as a change. The lock state
   reads `UNLOCKED` in them too, and since `UNLOCKED` is never encoded you cannot tell whether the vehicle was still
   locked; confirm with `vehicleStatus()` if it matters.
+- **Walk-away lock (Likely):** the link stayed up for 11.7 to 27.4 s after the `LOCKED` broadcast in six observations
+  (B3.1). Use `connection` to track when the link ends.
 - **`gear = UNKNOWN` on an awake vehicle (Likely):** twice a parked, awake vehicle with a person present sent a 24-byte
   frame with no gear field, and a normal `PARK` frame followed within 0.1 s. Do not treat that `UNKNOWN` as a change.
 - **Subscription:** each collection subscribes when it starts. There is no replay: a broadcast that arrived earlier is
@@ -4801,24 +4815,29 @@ Same fields as A2. What the real-car observation showed (iPhone, Model Y; 1st ro
 
 | Field | Status | Observed |
 |---|---|---|
-| `vehicleLockState` (2) | Confirmed | `UNLOCKED` right after connect; `INTERNAL_LOCKED` repeated while seated with doors closed; `LOCKED` after getting out; `UNLOCKED` to `LOCKED` when walking away with the connection still up (link lost about 30 s later). Around driving, no scenario given (Likely, B5): `INTERNAL_LOCKED` became `UNLOCKED` in the same frame as `PARK` (3 of 3). It is not simply "in gear": after a shift to `DRIVE` it took 16.9 to 130.4 s to appear (3 cases), it did not appear in one 44 s stretch of `REVERSE` and `DRIVE`, and it ended once in `DRIVE` just as a door opened |
+| `vehicleLockState` (2) | Confirmed | `UNLOCKED` right after connect; `INTERNAL_LOCKED` repeated while seated with doors closed; `LOCKED` after getting out; `UNLOCKED` to `LOCKED` when walking away with the connection still up (link lost 11.7 to 27.4 s after the lock in six observations). In driving captures (Likely, B5), `INTERNAL_LOCKED` became `UNLOCKED` in the same frame as `PARK` (6 of 6). It is not simply "in gear": after a shift to `DRIVE` it took 16.9 to 130.4 s to appear (3 cases), it did not appear in one 44 s stretch of `REVERSE` and `DRIVE`, and it ended once in `DRIVE` just as a door opened |
 | `vehicleSleepStatus` (3) | Confirmed | Rounds 1 and 2: `AWAKE` in all lines. Round 3: the first two frames were `ASLEEP` when the exterior handle of the sleeping vehicle was pulled, then `AWAKE` about 0.1 s later |
 | `userPresence` (4) | Confirmed | `PRESENT` while seated, `NOT_PRESENT` after getting out. Also `PRESENT` while a person stood outside with a door open (about 2.6 s after the rear door opened; about 0.1 s after the driver door opened from outside), `NOT_PRESENT` again about 0.2 s after the rear door closed. So `PRESENT` does not mean "seated" |
 | `gear` (7) | **Confirmed** | Each P/R/N/D change produced exactly one broadcast whose `gear` matched the operation order (`GEAR_REVERSE`, `GEAR_NEUTRAL`, `GEAR_DRIVE`, `GEAR_PARK`, twice in a row), about 10 s apart as operated. Works without an Infotainment session and with an unenrolled key |
 | `closureStatuses` (1) | Confirmed for front driver door, rear driver door, rear trunk and charge port; Likely for front passenger door, rear passenger door and front trunk | **Present only while some field is not `CLOSED`**, absent when all are `CLOSED` (frame sizes match proto3, which never encodes a zero value). Driver door opened with the interior handle (round 2) or the exterior handle (round 3): `frontDriverDoor = OPEN`; absent again after closing. Rear driver door opened from outside: `rearDriverDoor = OPEN`. Rear trunk opened and closed by hand from outside: `rearTrunk = OPEN`, then absent. Charge port: `chargePort = OPEN` when opened (round 2) and when the latch was released by holding a door handle with a charger plugged in (round 3); absent again after unplugging and the port door closing. With the charger plugged in and latched, `chargePort` read `CLOSED`, so `CLOSED` does not mean "no cable". Trunk operated by the interior button: **no broadcast at all**. Waking vehicle: the first frames had `UNKNOWN` (value 3) for the four doors and both trunks; `frontTrunk` stayed `UNKNOWN` for one more frame. With no scenario given (Likely, B5): `frontPassengerDoor`, `rearPassengerDoor` and `frontTrunk` each read `OPEN` and were absent again later; how they were opened was not recorded. Not tested: trunk by key card, phone key or app |
 | `uiDesire` (6) | Schema-only | Meaning not established |
 | `detailedClosureStatus` (5) | Schema-only | Cybertruck tonneau; no data (Model Y) |
-| field 8 (unknown) | Unknown | `{1: 1\|2, 2: 1\|2, 3: 1\|2}`, in all 176 `Status` frames of the later recordings (B5). Meaning unknown. **It is not a charging state:** sub-field 2 was 1 in all 75 frames in `DRIVE`, `REVERSE` or `NEUTRAL`, where no cable can be in use, so the charge port changes of rounds 2 and 3 (B4) do not define it. Sub-field 1 changes at irregular gaps, once 7 times in about 8 s. Of the 111 frames with sub-field 1 = 2, 108 were `PRESENT`, yet 17 frames with sub-field 1 = 1 were `PRESENT` too, so presence does not define it either. Sub-field 3 is not always 1: it was 2 in 7 frames, parked with nobody present, flipping every 8 to 16 s. A change of field 8 alone produces a broadcast (29 of 32 changes). Not related to lights or turn signals |
+| field 8 (unknown) | Unknown | `{1: 1\|2, 2: 1\|2, 3: 1\|2}`, across all 202 `Status` frames in the combined recordings (B5). Meaning unknown. Sub-field 2 was 1 in all 95 frames in `DRIVE`, `REVERSE` or `NEUTRAL`. The charge port changes of rounds 2 and 3 (B4) do not establish its meaning. In the 2026-11-14 captures, three of the 20 in-gear frames had sub-field 1 = 1, during three drops lasting 2.2 to 6.8 s with the phone inside the car. In the earlier recordings, `PRESENT` appeared in 108 of 111 frames with sub-field 1 = 2 and 17 frames with sub-field 1 = 1. Sub-field 3 was 2 in seven parked frames with nobody present, flipping every 8 to 16 s. In those earlier recordings, field 8 alone changed in 29 of 32 value changes. The earlier report found no link with light or turn signal activity |
 
-Field 8 values in the later recordings (176 frames, 32 value changes; the 2 frames with no gear field are in no column):
+Field 8 values in the 2026-10-31 and 2026-11-01 recordings plus 26 frames from 2026-11-14 (202 frames).
+The two frames without a gear field are omitted from the columns.
 
 | `{1, 2, 3}` | `DRIVE`, `REVERSE`, `NEUTRAL` | `PARK`, `PRESENT` | `PARK`, `NOT_PRESENT` |
 |---|---:|---:|---:|
-| 2, 1, 1 | 75 | 28 | 2 |
-| 1, 1, 1 | 0 | 16 | 33 |
-| 1, 2, 1 | 0 | 1 | 8 |
-| 2, 2, 1 | 0 | 3 | 1 |
+| 2, 1, 1 | 92 | 30 | 2 |
+| 1, 1, 1 | 3 | 16 | 35 |
+| 1, 2, 1 | 0 | 1 | 9 |
+| 2, 2, 1 | 0 | 3 | 2 |
 | 1, 1, 2 | 0 | 0 | 7 |
+
+Across the recordings compared in the build 27 driving report, 15 of 69 encrypted, empty-body 83 B VCSEC replies
+to another address arrived within 4 s of a sub-field 1 change (B3.5). The timing association is Likely in these
+uncontrolled captures. The meaning of field 8 remains Unknown.
 
 Triggers seen: gear change, lock change (interior lock while seated, walk-away lock), door open/close via interior and
 exterior handles (front and rear driver doors), trunk open/close by hand from outside, charge port open, latch release
@@ -4827,10 +4846,10 @@ and close, charging start, user presence change, waking up, a change of field 8 
 Frequency: a frame comes at each change, and it is also repeated with no change.
 
 - **Repeat (Likely):** on an awake vehicle with a person present and nothing changing, the next `Status` came 60.0 s after
-  the previous one: 47 gaps of 59.9 to 60.15 s (44 in `DRIVE`, 3 in `PARK`). No gap between two `Status` frames on one
-  connection was longer (167 gaps, later recordings, B5).
-- **What restarts the wait (Likely):** a frame with a change. 6 of the 47 gaps started at one. Frames other than `Status`
-  did not restart it (3 gaps, with field 53, `whitelistInfo` or `commandStatus` in between).
+  the previous one: 54 gaps of 59.9 to 60.15 s (51 in `DRIVE`, 3 in `PARK`), including seven from 2026-11-14.
+  In the earlier recordings, none of the 167 gaps within a connection exceeded 60.15 s (B5).
+- **What restarts the wait (Likely):** a frame with a change. Six of the 47 earlier repeat gaps started at one, as did two of the seven added
+  `DRIVE` gaps. Frames other than `Status` did not restart it (3 gaps, with field 53, `whitelistInfo` or `commandStatus` in between).
 - **Counterexample:** one gap between identical frames was 55.7 s, unexplained.
 - **Not measured:** a sleeping vehicle, and an awake vehicle with nobody present. With `NOT_PRESENT` something kept changing
   (the largest of 42 gaps was 25.3 s), so no repeat was seen in that state.
@@ -4974,6 +4993,8 @@ All 12 connections of the later recordings (B5) split cleanly by how long `conne
 - Later recordings: six recordings of the Monitor app on 2026-10-31 and 2026-11-01 (builds 13, 14 and 18), 12 connections,
   about 68 minutes connected, on the phone and vehicle above. No scenario was given, so what a person did is inferred from
   the frames and these findings stay Likely or Unknown.
+- Build 27 captures on 2026-11-13 (parked) and 2026-11-14 (driving) extend the state query, lock and link observations.
+  The field 8 table adds the 26 status frames from the 2026-11-14 driving report (F26).
 - Reproduce: turn on the sample's observation mode, perform the scenario, then press the "show" button (and "copy whole
   result"). Details and log syntax: `18-lib-troubleshooting.md`.
 
@@ -5861,17 +5882,19 @@ the background as unconfirmed:
 ### iOS background use by the sample
 
 The library supports use in the foreground (see Support). The iOS sample's monitor app declares
-`UIBackgroundModes: [bluetooth-central]` and runs the same reconnect loop as the Android sample, and has **not** been
-checked on a real iPhone yet, so treat the library behaviour in the background as unconfirmed:
+`UIBackgroundModes: [bluetooth-central]` and runs the same reconnect loop as the Android sample. The build 27 driving
+report (2026-11-14, F24 and F25) describes what happened on one iPhone and vehicle.
 
 - `Info.plist` (through `project.yml`): `UIBackgroundModes: [bluetooth-central]`; `UIFileSharingEnabled` and
   `LSSupportsOpeningDocumentsInPlace` only for the sample's log folder.
 - The app owns the single `TeslaBle` for its lifetime and calls `vehicle.disconnect()` after every link loss, then connects
   again with a new `Vehicle` (2 s wait, doubling to 30 s). It is the app's job, not the library's, to retry.
-- **Unconfirmed:** whether iOS lets the app scan and reconnect while it is in the background or the phone is locked
-  (the library currently scans by device name and iOS usually needs a service UUID filter for background scans; plan Tasks 2 and 8). Until the real-car
-  spike runs, the only supported background case is a link that stays up: events keep arriving while iOS keeps the app
-  running.
+- **Existing link (Likely):** the link stayed up for 2 min 41 s while the app was in the background and the phone was
+  locked. Broadcasts continued to arrive, and poll timers fired intermittently. Late polls started alongside
+  incoming BLE frames.
+- **After link loss (Likely):** the sample's device-name scan made no progress until the app came to the foreground or the
+  phone was unlocked. In one case it stalled for about 90 s while the user reported standing next to the car.
+  Background reconnect is pending investigation (#126).
 - Key store: the sample creates its key with `KeyAccessibility.AFTER_FIRST_UNLOCK`. While the phone is locked and the key
   store answers `KeyStoreError.Locked`, the sample waits, retries, and never deletes the key.
 
@@ -6111,7 +6134,7 @@ Go original troubleshooting: `08-errors.md`, `02-ble-transport.md`.
 | `getState()` → `Uncertain(Timeout(afterSend = true))`, while `startSession` succeeded | Infotainment is asleep (a session restored from the cache says nothing about sleep; `getState` never wakes the vehicle), or the reply was lost | Read `vehicleStatus()`. `ASLEEP`: follow the wake order in `14-lib-reading-state.md` A8.2. Otherwise keep the last value and ask again later |
 | `getState()` → `Failure(Timeout(afterSend = false))` | Time ran out before the request's write was started or between retries, for example while the vehicle answers busy during a wake | Ask again later; right after a wake pass a longer `timeout` |
 | `getState(DRIVE)` → `Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))` | The reply is over the vehicle's size limit; a long destination name makes this more likely. The vehicle is not gone or asleep | Keep the last value with its age, ask again later, not in a tight loop. There is no smaller query (`16-lib-errors.md` §Response size limit) |
-| `getState()` → `Success`, but a field is `null` | The vehicle did not send that field, or the reply had no `vehicleData` | Show "no value", never 0 (`14-lib-reading-state.md` A8.3). Which fields a real vehicle sends is not confirmed yet (#118) |
+| `getState()` → `Success`, but a field is `null` | The vehicle did not send that field, or the reply had no `vehicleData` | Show "no value", never 0 (`14-lib-reading-state.md` A8.3). The fields observed on one car varied across captures and categories (`14-lib-reading-state.md` A8.5, #118) |
 | `getState()` → `Success` with the same values again | `Success` is not proof of a new measurement | Compare `timestamp` with the previous reply (`14-lib-reading-state.md` A8.3) |
 | An Infotainment command (`climateOn()`, `chargeStart()`, `honkHorn()` …) → `NoSession` | No Infotainment session yet, or the cached session is stale | Call `startSession(setOf(VehicleDomain.INFOTAINMENT))`, then send the command again: nothing was sent |
 | Every Infotainment command → `Uncertain(Timeout(afterSend = true))`, while VCSEC commands work | Infotainment is asleep: commands never wake it, and a cached session says nothing about sleep | Read `vehicleStatus()`; if `ASLEEP`, wake the vehicle and wait for `AWAKE` (`14-lib-reading-state.md` A8.2). Read the state before sending the command again: it may have run |

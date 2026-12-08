@@ -87,17 +87,19 @@ the background as unconfirmed:
 ### iOS background use by the sample
 
 The library supports use in the foreground (see Support). The iOS sample's monitor app declares
-`UIBackgroundModes: [bluetooth-central]` and runs the same reconnect loop as the Android sample, and has **not** been
-checked on a real iPhone yet, so treat the library behaviour in the background as unconfirmed:
+`UIBackgroundModes: [bluetooth-central]` and runs the same reconnect loop as the Android sample. The build 27 driving
+report (2026-11-14, F24 and F25) describes what happened on one iPhone and vehicle.
 
 - `Info.plist` (through `project.yml`): `UIBackgroundModes: [bluetooth-central]`; `UIFileSharingEnabled` and
   `LSSupportsOpeningDocumentsInPlace` only for the sample's log folder.
 - The app owns the single `TeslaBle` for its lifetime and calls `vehicle.disconnect()` after every link loss, then connects
   again with a new `Vehicle` (2 s wait, doubling to 30 s). It is the app's job, not the library's, to retry.
-- **Unconfirmed:** whether iOS lets the app scan and reconnect while it is in the background or the phone is locked
-  (the library currently scans by device name and iOS usually needs a service UUID filter for background scans; plan Tasks 2 and 8). Until the real-car
-  spike runs, the only supported background case is a link that stays up: events keep arriving while iOS keeps the app
-  running.
+- **Existing link (Likely):** the link stayed up for 2 min 41 s while the app was in the background and the phone was
+  locked. Broadcasts continued to arrive, and poll timers fired intermittently. Late polls started alongside
+  incoming BLE frames.
+- **After link loss (Likely):** the sample's device-name scan made no progress until the app came to the foreground or the
+  phone was unlocked. In one case it stalled for about 90 s while the user reported standing next to the car.
+  Background reconnect is pending investigation (#126).
 - Key store: the sample creates its key with `KeyAccessibility.AFTER_FIRST_UNLOCK`. While the phone is locked and the key
   store answers `KeyStoreError.Locked`, the sample waits, retries, and never deletes the key.
 

@@ -120,11 +120,12 @@
 </div>
 
 <h2 id="sec-ios-bg">サンプルアプリの iOS バックグラウンド利用</h2>
-<p>ライブラリはフォアグラウンドでの利用をサポートします（サポート範囲を参照）。iOS サンプルのモニターアプリは <code>UIBackgroundModes: [bluetooth-central]</code> を宣言し、Android サンプルと同じ再接続ループを実行します。まだ実機の iPhone では<strong>確認していない</strong>ため、バックグラウンドでのライブラリの動作は未確認として扱ってください。</p>
+<p>ライブラリはフォアグラウンドでの利用をサポートします（サポート範囲を参照）。iOS サンプルのモニターアプリは <code>UIBackgroundModes: [bluetooth-central]</code> を宣言し、Android サンプルと同じ再接続ループを実行します。ビルド 27 の走行報告（2026-11-14、F24 と F25）では、iPhone 1 台と車両 1 台で観測した動作を説明しています。</p>
 <ul>
 <li><code>Info.plist</code>（<code>project.yml</code> 経由）: <code>UIBackgroundModes: [bluetooth-central]</code>。<code>UIFileSharingEnabled</code> と <code>LSSupportsOpeningDocumentsInPlace</code> はサンプルのログフォルダー用にのみ設定します。</li>
 <li>アプリがライブラリのインスタンスを起動中ずっと 1 つ所有し、リンクが切れるたびに <code>vehicle.disconnect()</code> を呼んでから、新しい <code>Vehicle</code> で再接続します（2 秒待ち、最大 30 秒まで倍々）。再試行はライブラリではなくアプリの仕事です。</li>
-<li><strong>未確認:</strong> アプリがバックグラウンドにある間、またはスマートフォンがロックされている間に、iOS がスキャンと再接続を許可するかどうか（ライブラリは現在デバイス名でスキャンしていますが、iOS のバックグラウンドスキャンには通常サービス UUID のフィルターが必要です。計画の Task 2 と Task 8）。実車でのスパイクを行うまでは、サポートするバックグラウンドのケースはリンクが維持されている場合だけです。iOS がアプリを動かし続けている間は、イベントが届き続けます。</li>
+<li><strong>既存のリンク (有力):</strong> アプリがバックグラウンドにあり、スマートフォンがロックされている間、リンクは 2 分 41 秒間維持されました。ブロードキャストは引き続き届き、ポーリングタイマーは断続的に動作しました。遅れたポーリングは BLE フレームが届くタイミングで始まりました。</li>
+<li><strong>リンク切断後 (有力):</strong> アプリがフォアグラウンドに戻るかスマートフォンのロックが解除されるまで、サンプルのデバイス名によるスキャンは進みませんでした。ユーザーが車両のすぐそばに立っていたと報告した事例では、約 90 秒間停止しました。バックグラウンドでの再接続は引き続き調査対象です (#126)。</li>
 <li>キーストア: サンプルは <code>KeyAccessibility.AFTER_FIRST_UNLOCK</code> でキーを作ります。スマートフォンがロックされていてキーストアが <code>KeyStoreError.Locked</code> を返す間、サンプルは待って再試行し、キーを削除することはありません。</li>
 </ul>
 
