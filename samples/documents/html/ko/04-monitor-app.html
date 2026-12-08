@@ -68,7 +68,7 @@
 <tr><td>SFR-012</td><td>연결이 끊어지면 앱은 이전 연결을 해제하고 다시 연결합니다. 처음에는 2초를 기다리고 30초까지 두 배씩 늘리며, 백그라운드에서도 동작합니다. <strong>Disconnect</strong>는 Connect를 누를 때까지 자동 재연결을 멈춥니다.</td></tr>
 <tr><td>SFR-013</td><td>앱이 화면에 보이는 동안 화면이 꺼지지 않습니다.</td></tr>
 <tr><td>SFR-014</td><td>Live 탭: 가장 최근 상태 브로드캐스트(iOS는 성공한 <code>vehicleStatus()</code>도)의 잠금, 기어, 탑승 여부, 절전, 네 개의 문, 프렁크, 트렁크, 충전 포트를 각각 마지막으로 <em>변경된</em> 시각과 함께 표시합니다(같은 값을 다시 받은 것은 변경이 아닙니다). 인증 요청을 포함한 최근 이벤트 목록. 연결 배너. 트렁크는 브로드캐스트를 보내지 않을 수 있다는 안내. iOS의 Live 탭은 클러스터로 그리고(SFR-022), 이 항목들은 상세 시트에 있습니다. 거기서는 주기 조회의 성공한 <code>vehicleStatus()</code>도 상태로 반영하므로(Android는 브로드캐스트만) 트렁크 변화는 다음 조회 뒤에 보입니다.</td></tr>
-<tr><td>SFR-015</td><td>Query 탭: <code>vehicleStatus()</code>, <code>keySummary()</code>, <code>listKeys()</code>를 30초마다(조정 가능) 읽고 세션 상태를 표시합니다. 각 결과는 성공, 불확실, 실패 여부와 시각을 보여 줍니다. "지금 조회" 버튼.</td></tr>
+<tr><td>SFR-015</td><td>Query 탭: <code>vehicleStatus()</code>, <code>keySummary()</code>, <code>listKeys()</code>를 30초마다(조정 가능) 읽고 세션 상태를 표시합니다. 각 결과는 성공, 불확실, 실패 여부와 시각을 보여 줍니다. "지금 조회" 버튼. 앱이 연결 끊김을 감지하면 링크를 해제하기 전에 해당 연결의 주기 조회를 취소하고, 그 연결에서 늦게 돌아온 주기 조회 결과를 버립니다.</td></tr>
 <tr><td>SFR-016</td><td>Log 탭과 로그 파일: 모든 기록을 JSON Lines 파일에 씁니다. 메모 입력란과 <strong>Mark</strong> 버튼으로 곧 하려는 동작을 기록합니다. 탭에는 개수, 인식하지 못한 이벤트 수, 마지막 줄들, 파일 위치가 표시되고, 새 파일을 시작할 수 있습니다.</td></tr>
 <tr><td>SFR-017</td><td><code>tools/samples/pull-monitor-logs.sh android|ios</code>는 케이블로 연결한 휴대폰에서 로그를 git이 무시하는 <code>samples/logs/&lt;platform&gt;/&lt;date&gt;/</code>로 복사합니다.</td></tr>
 </tbody>

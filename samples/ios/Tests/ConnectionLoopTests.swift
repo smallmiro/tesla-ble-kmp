@@ -102,6 +102,86 @@ final class ConnectionLoopTests: XCTestCase {
         await f.loop.stop()
     }
 
+    func testObservedLossDiscardsPollBeforeReleaseFinishes() async {
+        let poll = MonitorPoll<String>()
+        let readStarted = Gate()
+        let finishRead = Gate()
+        let loss = Gate()
+        let releasing = Gate()
+        let finishRelease = Gate()
+        let results = Locked<[String]>([])
+        let task = poll.start(for: "car1") {
+            readStarted.fire()
+            await finishRead.wait()
+            if poll.perform(for: "car1", { results.mutate { $0.append("late result") } }) {
+                results.mutate { $0.append("next read") }
+            }
+        }
+        let loop = ConnectionLoop<String>(
+            connect: { .connected("car1") },
+            awaitLoss: { owner in
+                await loss.wait()
+                poll.stop(for: owner)
+                return "link lost"
+            },
+            release: { _ in
+                releasing.fire()
+                await finishRelease.wait()
+            }
+        )
+
+        loop.start()
+        await readStarted.wait()
+        loss.fire()
+        await releasing.wait()
+        finishRead.fire()
+        await task.value
+
+        XCTAssertEqual(loop.state, LinkState<String>.connected("car1"), "the release is still held before backoff")
+        XCTAssertTrue(task.isCancelled)
+        XCTAssertEqual(results.value, [], "the late result and next read are both discarded")
+        finishRelease.fire()
+        await loop.stop()
+    }
+
+    func testLateLossAndFirstPollForPreviousOwnerLeaveReplacementGateAlone() async {
+        let poll = MonitorPoll<String>()
+        let initialQueries = InitialQueryGate()
+        let finishOldRead = Gate()
+        let finishRead = Gate()
+        let openedBy = Locked<[String]>([])
+        initialQueries.arm()
+        let old = poll.start(for: "car1") {
+            await finishOldRead.wait()
+            poll.perform(for: "car1") {
+                initialQueries.open()
+                openedBy.mutate { $0.append("car1") }
+            }
+        }
+        poll.stop()
+        initialQueries.arm()
+        let replacement = poll.start(for: "car2") {
+            await finishRead.wait()
+            poll.perform(for: "car2") {
+                initialQueries.open()
+                openedBy.mutate { $0.append("car2") }
+            }
+        }
+
+        poll.stop(for: "car1")
+        finishOldRead.fire()
+        await old.value
+        XCTAssertEqual(openedBy.value, [], "the previous poll must not open the replacement gate")
+
+        finishRead.fire()
+        await replacement.value
+
+        XCTAssertTrue(old.isCancelled)
+        XCTAssertFalse(replacement.isCancelled)
+        XCTAssertEqual(openedBy.value, ["car2"])
+        poll.stop()
+    }
+
     func testStableConnectionResetsBackoff() async {
         let f = Fixture([.failed("a"), .failed("b"), .failed("c"), .connected("car1")])
         f.loop.start()

@@ -145,6 +145,47 @@ final class StatsPublisher: @unchecked Sendable {
     }
 }
 
+/// 조회를 시작한 연결과 결과를 함께 묶는다. 끊김을 감지하면 정리를 기다리지 않고 이 연결의 조회를 멈춘다.
+final class MonitorPoll<Owner: Equatable & Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active: (owner: Owner, task: Task<(), Never>)?
+
+    @discardableResult
+    func start(for owner: Owner, _ operation: @escaping @Sendable () async -> ()) -> Task<(), Never> {
+        let (task, previous) = lock.withLock {
+            let previous = active?.task
+            let task = Task { await operation() }
+            active = (owner, task)
+            return (task, previous)
+        }
+        previous?.cancel()
+        return task
+    }
+
+    @discardableResult
+    func stop(for owner: Owner? = nil) -> Bool {
+        let task = lock.withLock { () -> Task<(), Never>? in
+            guard let current = active, owner == nil || current.owner == owner else { return nil }
+            active = nil
+            return current.task
+        }
+        task?.cancel()
+        return task != nil
+    }
+
+    func isCurrent(_ owner: Owner) -> Bool { perform(for: owner) {} }
+
+    /// 연결이 끝나는 순서와 결과를 보내는 순서를 함께 정한다.
+    @discardableResult
+    func perform(for owner: Owner, _ action: () -> ()) -> Bool {
+        lock.withLock {
+            guard active?.owner == owner, !Task.isCancelled else { return false }
+            action()
+            return true
+        }
+    }
+}
+
 /// 모니터의 심장. 앱 수명 동안 하나만 있다(`TeslaBle` 은 프로세스당 하나, `12-lib-getting-started.md`).
 /// 연결 루프, 이벤트 구독, 주기 조회, 로그 쓰기를 모두 여기서 한다. Kotlin 객체는 이 안에서만 만지고 화면에는 값(`MonitorUpdate`)만 보낸다.
 /// Android 앱의 `MonitorEngine` 과 같은 동작이다.
@@ -171,7 +212,7 @@ final class MonitorEngine: @unchecked Sendable {
     private var live = LiveState()
     private var queries: [String: QueryResult] = [:]
     private var eventsTask: Task<(), Never>?
-    private var pollTask: Task<(), Never>?
+    private let poll = MonitorPoll<VehicleBox>()
     private let queryNow = WakeSignal()
     /// 연결 직후 첫 조회가 끝나기 전에는 키·제어 탭의 자동 등록 확인(`listKeys()`)을 늦춘다(#128).
     private let initialQueries = InitialQueryGate()
@@ -524,7 +565,9 @@ final class MonitorEngine: @unchecked Sendable {
         for await state in connection {
             if case .disconnected(let d) = onEnum(of: state) {
                 let reason = d.reason?.message
-                if !Task.isCancelled { log.write(LogLine.link(ts: log.stamp(), state: "disconnected", reason: reason)) }
+                if !Task.isCancelled, poll.stop(for: box) {
+                    log.write(LogLine.link(ts: log.stamp(), state: "disconnected", reason: reason))
+                }
                 return reason
             }
         }
@@ -540,7 +583,10 @@ final class MonitorEngine: @unchecked Sendable {
     private func onTransition(_ state: LinkState<VehicleBox>) {
         let ts = log.stamp()
         // 화면(키·제어 탭)이 연결을 알기 전에 문을 닫아 둔다: 그래야 탭의 자동 확인이 첫 조회와 겹치지 않는다.
-        if case .connected = state { initialQueries.arm() }
+        if case .connected = state {
+            cancelConnectionJobs()
+            initialQueries.arm()
+        }
         emit.yield(.link(state))
         switch state {
         case .idle: break
@@ -562,7 +608,6 @@ final class MonitorEngine: @unchecked Sendable {
     // MARK: - 연결마다 새로 도는 것: 이벤트 구독과 주기 조회
 
     private func startConnectionJobs(_ box: VehicleBox) {
-        cancelConnectionJobs() // 문(`initialQueries`)은 건드리지 않는다: 이 연결의 것이 `onTransition` 에서 이미 닫혔다
         queryNow.clear()
         // 새 연결의 세대를 여기서 먼저 올린다. 조회가 이벤트 구독보다 먼저 끝나도 새 연결의 것으로 센다.
         let started = lock.withLock { () -> LiveState in
@@ -572,11 +617,8 @@ final class MonitorEngine: @unchecked Sendable {
         emit.yield(.live(started))
         let epoch = started.linkEpoch
         let events = Task { [self] in await collectEvents(box) }
-        let poll = Task { [self] in await pollLoop(box, epoch: epoch) }
-        lock.withLock {
-            eventsTask = events
-            pollTask = poll
-        }
+        lock.withLock { eventsTask = events }
+        poll.start(for: box) { [self] in await pollLoop(box, epoch: epoch) }
     }
 
     private func stopConnectionJobs() {
@@ -585,14 +627,13 @@ final class MonitorEngine: @unchecked Sendable {
     }
 
     private func cancelConnectionJobs() {
-        let (events, poll) = lock.withLock { () -> (Task<(), Never>?, Task<(), Never>?) in
-            let e = eventsTask, p = pollTask
+        poll.stop()
+        let events = lock.withLock {
+            let task = eventsTask
             eventsTask = nil
-            pollTask = nil
-            return (e, p)
+            return task
         }
         events?.cancel()
-        poll?.cancel()
     }
 
     /// 연결 직후 모니터의 첫 조회가 끝날 때까지 기다린다. 연결이 없거나 이미 끝났으면 바로 돌아온다.
@@ -615,14 +656,14 @@ final class MonitorEngine: @unchecked Sendable {
 
     private func pollLoop(_ box: VehicleBox, epoch: Int) async {
         var first = true
-        while !Task.isCancelled {
+        while poll.isCurrent(box) {
             await runQueries(box, epoch: epoch)
             if first {
                 first = false
                 // 취소된(끝난 연결의) 조회가 새 연결의 문을 열면 안 된다.
-                if !Task.isCancelled { initialQueries.open() }
+                poll.perform(for: box) { initialQueries.open() }
             }
-            if Task.isCancelled { return }
+            guard poll.isCurrent(box) else { return }
             await queryNow.wait(seconds: TimeInterval(pollSeconds))
         }
     }
@@ -630,38 +671,37 @@ final class MonitorEngine: @unchecked Sendable {
     /// 세 조회를 차례로. `Uncertain`/`Failure` 도 그대로 기록하고 다음 주기에 다시 조회한다(조회는 다시 보내도 안전하다, `16-lib-errors.md`).
     private func runQueries(_ box: VehicleBox, epoch: Int) async {
         let vehicle = box.vehicle
-        if Task.isCancelled { return }
-        let status = await record("vehicleStatus", { try await vehicle.vehicleStatus(timeout: nil) }) { value in
+        let status = await record("vehicleStatus", on: box, { try await vehicle.vehicleStatus(timeout: nil) }) { value in
             (value as? VehicleStatus_).map { LogLine.statusSummary(StatusSnapshot($0)) } ?? "형식 오류"
         }
         // 성공한 조회는 방송을 기다리지 않고 이 연결에서 들은 것으로 친다(SFR-022). 이전 연결의 늦은 결과는 세대가 달라 걸러진다.
         if let status = status as? VehicleStatus_ {
             let snapshot = StatusSnapshot(status)
-            let (next, current) = lock.withLock { () -> (LiveState, Bool) in
-                live = LiveReducer.statusQueried(live, snapshot, epoch: epoch, now: Date())
-                return (live, live.linkEpoch == epoch)
+            poll.perform(for: box) {
+                let (next, current) = lock.withLock { () -> (LiveState, Bool) in
+                    live = LiveReducer.statusQueried(live, snapshot, epoch: epoch, now: Date())
+                    return (live, live.linkEpoch == epoch)
+                }
+                emit.yield(.live(next))
+                // 수면 상태도 이 연결의 것일 때만 알린다(이전 연결의 늦은 결과는 세대가 달라 걸러진다).
+                if current { emit.yield(.sleep(snapshot.sleep)) }
             }
-            emit.yield(.live(next))
-            // 수면 상태도 이 연결의 것일 때만 알린다(이전 연결의 늦은 결과는 세대가 달라 걸러진다).
-            if current { emit.yield(.sleep(snapshot.sleep)) }
         }
-        if Task.isCancelled { return }
-        await record("keySummary", { try await vehicle.keySummary(timeout: nil) }) { value in
+        await record("keySummary", on: box, { try await vehicle.keySummary(timeout: nil) }) { value in
             guard let s = value as? WhitelistSummary else { return "형식 오류" }
             return "entries=\(s.numberOfEntries) slots=\(LogLine.listText(s.occupiedSlots.map { String($0.intValue) }))"
         }
-        if Task.isCancelled { return }
-        await record("listKeys", { try await vehicle.listKeys(timeout: nil) }) { value in
+        await record("listKeys", on: box, { try await vehicle.listKeys(timeout: nil) }) { value in
             guard let list = value as? [WhitelistEntry] else { return "형식 오류" }
             return "\(list.count) keys: " + list.map { "slot\($0.slot)/\($0.role.name)/\($0.formFactor.name)" }.joined(separator: ", ")
         }
-        if Task.isCancelled { return }
-        emit.yield(.sessions(sessionsText(vehicle)))
+        poll.perform(for: box) { emit.yield(.sessions(sessionsText(vehicle))) }
     }
 
     /// 성공했을 때만 값을 돌려준다(`Uncertain`, `Failure`, 취소는 nil).
     @discardableResult
-    private func record(_ call: String, _ query: () async throws -> VehicleResult, summarize: (Any?) -> String) async -> Any? {
+    private func record(_ call: String, on box: VehicleBox, _ query: () async throws -> VehicleResult, summarize: (Any?) -> String) async -> Any? {
+        guard poll.isCurrent(box) else { return nil }
         let startedAt = log.stamp() // 요청을 보내는 시각(결과 줄의 `ts` 는 끝난 시각이다)
         let outcome: String
         let summary: String
@@ -676,17 +716,17 @@ final class MonitorEngine: @unchecked Sendable {
             case .failure(let f): (outcome, summary) = ("Failure", f.error.message)
             }
         } catch {
-            if Task.isCancelled { return nil } // 연결이 끝나서 취소된 조회는 기록하지 않는다
             (outcome, summary) = ("Failure", "\(error)")
         }
-        if Task.isCancelled { return nil } // 연결이 끝나는 중에 끝난 조회는 새 연결의 기록과 섞지 않는다
-        let next = lock.withLock { () -> [String: QueryResult] in
-            queries[call] = QueryResult(call: call, outcome: outcome, at: Date(), summary: summary)
-            return queries
+        let recorded = poll.perform(for: box) {
+            let next = lock.withLock { () -> [String: QueryResult] in
+                queries[call] = QueryResult(call: call, outcome: outcome, at: Date(), summary: summary)
+                return queries
+            }
+            emit.yield(.queries(next))
+            log.write(LogLine.query(ts: log.stamp(), call: call, result: outcome, summary: summary, startedAt: startedAt))
         }
-        emit.yield(.queries(next))
-        log.write(LogLine.query(ts: log.stamp(), call: call, result: outcome, summary: summary, startedAt: startedAt))
-        return success
+        return recorded ? success : nil
     }
 
     /// 도메인별 세션 상태 한 줄.
