@@ -68,7 +68,7 @@
 <tr><td>SFR-012</td><td>接続が切れると、アプリは古い接続を解放して再接続します。最初は 2 秒待ち、倍々にして最大 30 秒まで延ばします。バックグラウンドでも同様です。<strong>Disconnect</strong> は、Connect を押すまで自動再接続を止めます。</td></tr>
 <tr><td>SFR-013</td><td>アプリが画面に表示されている間は、画面が消灯しません。</td></tr>
 <tr><td>SFR-014</td><td>Live タブ：最新のステータスブロードキャスト（iOS は成功した <code>vehicleStatus()</code> も）から、ロック、ギア、在車状態、スリープ、4 つのドア、フランク、トランク、充電ポートを表示し、それぞれに最後に<em>変化した</em>時刻を付けます（同じ値が再送されても変化とは見なしません）。認証リクエストを含む最近のイベントの一覧。接続バナー。トランクはブロードキャストを送らない場合があるという注記。iOS の Live タブはクラスターとして描き（SFR-022）、これらの項目は詳細シートにあります。そこでは定期問い合わせで成功した <code>vehicleStatus()</code> も状態に反映するため（Android はブロードキャストのみ）、トランクの変化は次の問い合わせの後に表示されます。</td></tr>
-<tr><td>SFR-015</td><td>Query タブ：<code>vehicleStatus()</code>、<code>keySummary()</code>、<code>listKeys()</code> を 30 秒ごと（変更可能）に読み取り、セッション状態を表示します。各結果には、成功、不確定、失敗のいずれかと時刻が表示されます。「今すぐ問い合わせ」ボタン。</td></tr>
+<tr><td>SFR-015</td><td>Query タブ：<code>vehicleStatus()</code>、<code>keySummary()</code>、<code>listKeys()</code> を 30 秒ごと（変更可能）に読み取り、セッション状態を表示します。各結果には、成功、不確定、失敗のいずれかと時刻が表示されます。「今すぐ問い合わせ」ボタン。アプリが切断を検知すると、リンクを解放する前にその接続の定期問い合わせをキャンセルし、その接続から遅れて返った定期問い合わせの結果を破棄します。</td></tr>
 <tr><td>SFR-016</td><td>Log タブとログファイル：すべてのレコードを JSON Lines ファイルに書き込みます。メモ欄と <strong>Mark</strong> ボタンで、これから行う操作を記録します。タブには、件数、未認識イベントの数、最後の数行、ファイルの場所が表示され、新しいファイルを開始できます。</td></tr>
 <tr><td>SFR-017</td><td><code>tools/samples/pull-monitor-logs.sh android|ios</code> は、ケーブルで接続したスマートフォンからログを <code>samples/logs/&lt;platform&gt;/&lt;date&gt;/</code> にコピーします。このフォルダーは git の管理対象外です。</td></tr>
 </tbody>

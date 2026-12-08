@@ -19,12 +19,12 @@ import dev.mirolab.teslable.port.TransportState
 import dev.mirolab.teslable.port.VehicleKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -103,7 +103,7 @@ class MonitorEngine(
     val keyStatus = MutableStateFlow(KeyStatus())
 
     private val queryNow = Channel<Unit>(Channel.CONFLATED)
-    private var connectionJob: Job? = null
+    private val connectionJobs = MonitorConnectionJobs(scope)
 
     private val loop =
         ConnectionLoop<Vehicle>(
@@ -247,8 +247,7 @@ class MonitorEngine(
     }
 
     private suspend fun awaitLoss(vehicle: Vehicle): String? {
-        val lost = vehicle.connection.first { it is TransportState.Disconnected } as TransportState.Disconnected
-        val reason = lost.reason?.message
+        val reason = connectionJobs.awaitLoss(vehicle.connection)
         log.write(LogLine.link(log.stamp(), "disconnected", reason = reason))
         return reason
     }
@@ -261,7 +260,7 @@ class MonitorEngine(
             }
 
             is LinkState.Connecting -> {
-                stopConnectionJobs()
+                connectionJobs.stop()
                 log.write(LogLine.link(ts, "connecting", attempt = state.attempt))
             }
 
@@ -271,14 +270,14 @@ class MonitorEngine(
             }
 
             is LinkState.Backoff -> {
-                stopConnectionJobs()
+                connectionJobs.stop()
                 log.write(
                     LogLine.link(ts, "backoff", reason = state.reason, attempt = state.attempt, delayMs = state.delay.inWholeMilliseconds),
                 )
             }
 
             LinkState.Stopped -> {
-                stopConnectionJobs()
+                connectionJobs.stop()
                 log.write(LogLine.link(ts, "stopped"))
             }
         }
@@ -286,21 +285,13 @@ class MonitorEngine(
 
     // --- 연결마다 새로 도는 것: 이벤트 구독과 주기 조회 --------------------------------------------------------------------------
 
-    @Synchronized
     private fun startConnectionJobs(vehicle: Vehicle) {
-        connectionJob?.cancel()
         queryNow.tryReceive()
-        connectionJob =
-            scope.launch {
-                launch { collectEvents(vehicle) }
-                launch { pollLoop(vehicle) }
-            }
-    }
-
-    @Synchronized
-    private fun stopConnectionJobs() {
-        connectionJob?.cancel()
-        connectionJob = null
+        connectionJobs.start(
+            vehicle.connection,
+            collectEvents = { collectEvents(vehicle) },
+            poll = { pollLoop(vehicle) },
+        )
     }
 
     /** 이벤트 흐름은 링크가 끊기거나 `disconnect()` 가 불리면 저절로 끝난다. 재연결 판단은 `connection` 으로 한다(루프가 한다). */
@@ -320,30 +311,41 @@ class MonitorEngine(
 
     /** 세 조회를 차례로. `Uncertain`/`Failure` 도 그대로 기록하고 다음 주기에 다시 조회한다(조회는 다시 보내도 안전하다). */
     private suspend fun runQueries(vehicle: Vehicle) {
-        record("vehicleStatus", vehicle.vehicleStatus()) { LogLine.statusSummary(it) }
-        record("keySummary", vehicle.keySummary()) { "entries=${it.numberOfEntries} slots=${it.occupiedSlots}" }
-        record("listKeys", vehicle.listKeys()) { list ->
-            "${list.size} keys: " + list.joinToString { "slot${it.slot}/${it.role}/${it.formFactor}" }
+        if (!record(vehicle, "vehicleStatus", { vehicle.vehicleStatus() }) { LogLine.statusSummary(it) }) return
+        if (!record(vehicle, "keySummary", { vehicle.keySummary() }) { "entries=${it.numberOfEntries} slots=${it.occupiedSlots}" }) return
+        val listed =
+            record(vehicle, "listKeys", { vehicle.listKeys() }) { list ->
+                "${list.size} keys: " + list.joinToString { "slot${it.slot}/${it.role}/${it.formFactor}" }
+            }
+        if (!listed) return
+        connectionJobs.publishPoll(vehicle.connection) {
+            sessionsText.value = "세션: " +
+                vehicle.sessions.value.entries
+                    .joinToString { "${it.key}=${it.value}" }
+                    .ifEmpty { "없음" }
         }
-        sessionsText.value = "세션: " +
-            vehicle.sessions.value.entries
-                .joinToString { "${it.key}=${it.value}" }
-                .ifEmpty { "없음" }
     }
 
-    private fun <T> record(
+    private suspend fun <T> record(
+        vehicle: Vehicle,
         call: String,
-        result: VehicleResult<T>,
+        query: suspend () -> VehicleResult<T>,
         summarize: (T) -> String,
-    ) {
+    ): Boolean {
+        currentCoroutineContext().ensureActive()
+        if (vehicle.connection.value !is TransportState.Connected) return false
+        val result = query()
+        currentCoroutineContext().ensureActive()
         val (outcome, summary) =
             when (result) {
                 is VehicleResult.Success -> "Success" to summarize(result.value)
                 is VehicleResult.Uncertain -> "Uncertain" to result.error.message
                 is VehicleResult.Failure -> "Failure" to result.error.message
             }
-        queries.update { it + (call to QueryResult(call, outcome, Instant.now(), summary)) }
-        log.write(LogLine.query(log.stamp(), call, outcome, summary))
+        return connectionJobs.publishPoll(vehicle.connection) {
+            queries.update { it + (call to QueryResult(call, outcome, Instant.now(), summary)) }
+            log.write(LogLine.query(log.stamp(), call, outcome, summary))
+        }
     }
 
     private companion object {
