@@ -299,17 +299,22 @@ struct InfoClimateValues: Sendable, Equatable {
     }
 }
 
-/// `getState(.charge)` 의 이름 붙은 필드. `charging_state` 는 읽지 않는다(`05-key-control-tab.md` §Readout 의 알려진 공백): `charger_power` 가 충전 중인지의 눈에 보이는 신호다.
+/// `getState(.charge)` 의 이름 붙은 필드. `charging_state` 는 차량이 보낸 oneof 멤버 이름이다.
 struct InfoChargeValues: Sendable, Equatable {
     var batteryLevel: Int?
     var chargeLimitSoc: Int?
+    var chargingState: String?
     var chargerPower: Int?
     var chargePortDoorOpen: Bool?
     var timestamp: Int64?
 
-    init(batteryLevel: Int? = nil, chargeLimitSoc: Int? = nil, chargerPower: Int? = nil, chargePortDoorOpen: Bool? = nil, timestamp: Int64? = nil) {
+    init(
+        batteryLevel: Int? = nil, chargeLimitSoc: Int? = nil, chargingState: String? = nil,
+        chargerPower: Int? = nil, chargePortDoorOpen: Bool? = nil, timestamp: Int64? = nil
+    ) {
         self.batteryLevel = batteryLevel
         self.chargeLimitSoc = chargeLimitSoc
+        self.chargingState = chargingState
         self.chargerPower = chargerPower
         self.chargePortDoorOpen = chargePortDoorOpen
         self.timestamp = timestamp
@@ -366,6 +371,7 @@ struct InfoReading: Sendable, Equatable {
             fields = [
                 field("battery_level", c.batteryLevel),
                 field("charge_limit_soc", c.chargeLimitSoc),
+                field("charging_state", c.chargingState),
                 field("charger_power", c.chargerPower),
                 field("charge_port_door_open", c.chargePortDoorOpen),
             ]

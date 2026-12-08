@@ -215,10 +215,10 @@
 <thead><tr><th>Category</th><th>Fields</th></tr></thead>
 <tbody>
 <tr><td>Climate</td><td><code>is_climate_on</code>, <code>inside_temp_celsius</code>, <code>driver_temp_setting</code>, <code>timestamp</code></td></tr>
-<tr><td>Charge</td><td><code>battery_level</code>, <code>charge_limit_soc</code>, <code>charger_power</code>, <code>charge_port_door_open</code>, <code>timestamp</code></td></tr>
+<tr><td>Charge</td><td><code>battery_level</code>, <code>charge_limit_soc</code>, <code>charging_state</code>, <code>charger_power</code>, <code>charge_port_door_open</code>, <code>timestamp</code></td></tr>
 </tbody>
 </table>
-<p>If the <code>timestamp</code> of a read equals the one of the previous read of that category, the readout says the timestamp did not change, so it is not necessarily a new measurement (A8.3). The readout uses <code>charger_power</code> as the visible sign of charging and does not show <code>charge_state.charging_state</code> yet. The library manual now describes how to read that oneof wrapper (<code>14-lib-reading-state.md</code> A8.6); showing it in the samples is a follow-up.</p>
+<p>If the <code>timestamp</code> of a read equals the one of the previous read of that category, the readout says the timestamp did not change, so it is not necessarily a new measurement (A8.3). The <code>charging_state</code> row shows the name of the active oneof member (<code>14-lib-reading-state.md</code> A8.6). An explicit <code>Unknown</code> displays as <code>Unknown</code>. An absent or empty wrapper displays as <code>—</code>. The readout shows <code>charger_power</code> separately.</p>
 
 <h3 id="sec-info-late">Connection change and late results</h3>
 <p>The readouts, the unconfirmed markers and the result of a tap belong to the <strong>connection</strong> (the <code>Vehicle</code> instance) that produced them. When the connection changes (link loss, reconnect, key change) the readouts and markers are cleared. A result that arrives <strong>after</strong> the connection changed is dropped: no readout, no marker, no update of the enrollment or the status card. One result line records it and names the command only: the result was dropped because the connection changed, the car may have run it, read the state after reconnecting.</p>
@@ -279,7 +279,7 @@
 <ol start="21">
 <li>Awake car, enrolled key: the six Infotainment buttons are on; with Bluetooth off, or before step 3, they are off.</li>
 <li><strong>Climate on</strong>: the result is "succeeded"; <strong>Read climate</strong> shows <code>is_climate_on</code>; the car's own screen agrees. Then <strong>Climate off</strong> and read again.</li>
-<li><strong>Charge start</strong> and <strong>Charge stop</strong> with a cable connected: the result, then <strong>Read charge</strong> (<code>charger_power</code>, <code>battery_level</code>); note what the car showed. Without a cable: note the result type the car returns.</li>
+<li>With a cable connected, tap <strong>Charge start</strong> and then <strong>Read charge</strong>. Record the result and compare <code>charging_state</code>, <code>charger_power</code> and <code>battery_level</code> with the car. Repeat after <strong>Charge stop</strong>. Without a cable, record the result type.</li>
 <li>Let the car fall asleep and tap <strong>Climate on</strong>: "not sent, asleep", no wake and no session (the Log tab shows no Infotainment traffic). Press <strong>Wake up</strong>, wait until the status card says awake, tap again.</li>
 <li>Force an <code>Uncertain</code> (for example walk to the edge of range right after the tap): the line says uncertain with the error type, the "unconfirmed" marker shows, no second command is sent, and <strong>Read climate</strong> clears it when it succeeds.</li>
 <li>Drop the link while a command runs: the late result is dropped (one "dropped" line) and the readouts are cleared.</li>

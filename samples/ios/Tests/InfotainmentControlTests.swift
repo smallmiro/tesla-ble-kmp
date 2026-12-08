@@ -1,3 +1,4 @@
+import Teslable
 import XCTest
 @testable import TeslableSample
 
@@ -340,9 +341,34 @@ final class InfotainmentControlTests: XCTestCase {
         XCTAssertEqual(r.fields, [
             InfoField(label: "battery_level", value: "0"),
             InfoField(label: "charge_limit_soc", value: "—"),
+            InfoField(label: "charging_state", value: "—"),
             InfoField(label: "charger_power", value: "0"),
             InfoField(label: "charge_port_door_open", value: "false"),
         ])
+    }
+
+    func testChargeReadoutDistinguishesMissingOneofFromUnknownAndCharging() {
+        let marker = Teslable.Void(unknownFields: OkioByteString.companion.EMPTY)
+        let empty = chargingState()
+        let unknown = chargingState(unknown: marker)
+        let charging = chargingState(charging: marker)
+
+        for (state, expected): (ChargeState.ChargingState?, String) in [
+            (nil, "—"), (empty, "—"), (unknown, "Unknown"), (charging, "Charging"),
+        ] {
+            let name = StateFields.chargingStateName(state)
+            let values = InfoChargeValues(chargingState: name, chargerPower: 0)
+            let reading = InfoReading.of(.charge(values), at: t0, previous: nil)
+            XCTAssertEqual(reading.fields[2], InfoField(label: "charging_state", value: expected))
+            XCTAssertEqual(reading.fields[3], InfoField(label: "charger_power", value: "0"))
+        }
+    }
+
+    private func chargingState(unknown: Teslable.Void? = nil, charging: Teslable.Void? = nil) -> ChargeState.ChargingState {
+        ChargeState.ChargingState(
+            Unknown: unknown, Disconnected: nil, NoPower: nil, Starting: nil, Charging: charging,
+            Complete: nil, Stopped: nil, Calibrating: nil, unknownFields: OkioByteString.companion.EMPTY
+        )
     }
 
     func testAnEmptyReplyGivesAllDashes() {

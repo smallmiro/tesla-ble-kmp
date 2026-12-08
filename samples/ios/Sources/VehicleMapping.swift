@@ -213,7 +213,7 @@ extension InfoCategory {
 }
 
 /// `VehicleData` 에서 이름 붙은 필드만 꺼낸다(`14-lib-reading-state.md` A8.3 의 Swift 형태: 숫자는 `KotlinInt?` 등으로 온다).
-/// `charge_state.charging_state` 는 읽지 않는다(`05-key-control-tab.md` §Readout 의 알려진 공백).
+/// `charge_state.charging_state` 의 oneof 는 Query 탭과 같은 방식으로 읽는다(`14-lib-reading-state.md` A8.6).
 enum InfoFields {
     static func extract(_ category: InfoCategory, from data: VehicleData) -> InfoValues {
         switch category {
@@ -230,6 +230,7 @@ enum InfoFields {
             return .charge(InfoChargeValues(
                 batteryLevel: c?.battery_level.map { Int($0.int32Value) },
                 chargeLimitSoc: c?.charge_limit_soc.map { Int($0.int32Value) },
+                chargingState: StateFields.chargingStateName(c?.charging_state),
                 chargerPower: c?.charger_power.map { Int($0.int32Value) },
                 chargePortDoorOpen: c?.charge_port_door_open?.boolValue,
                 timestamp: c?.timestamp?.getEpochSecond()
