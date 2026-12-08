@@ -279,6 +279,8 @@ Infotainment 명령(FR-034, FR-050~053, FR-060~085, FR-090~092)의 시그니처�
 | FR-103 | 에러는 `sealed` 계층으로 정의하고 원인 코드를 노출: `MessageFault`(0~28), `OperationStatus`, `SessionInfoStatus`, VCSEC `GenericError`, `WhitelistOperation_information`(KeychainError), Infotainment `actionStatus.result_reason` 문자열, 전송·키스토어·권한 오류 | P0 | 둘 다 | `pkg/protocol/error.go` | `08-errors §1~§3` |
 | FR-104 | `InsufficientPrivileges`, `KeyNotPaired`, `TransportError.MaxConnectionsExceeded` 를 별도 타입으로 구분. Infotainment 응답이 없다는 것만으로 차가 잠들었다고 추론하지 않는다: 전송 후 시간 제한이 지나면 `Uncertain(Timeout(afterSend = true))` 이고 자동 재전송·깨우기는 없다. 앱은 UI와 깨우기 판단에 `vehicleStatus().sleepStatus` 를 직접 조회할 수 있다. 이 값은 별도의 미인증 관찰이며 앞선 요청의 원인이나 결과를 확정하지 않는다 | P0 | 둘 다 | sentinel errors | `08-errors §2, §8` |
 | FR-105 | 암호화 명령(양 도메인)은 검증된 `AES_GCM_Response_data` 없이 성공하거나 데이터를 돌려주지 않는다(빈 성공 포함). 2024.38 이전 펌웨어는 지원하지 않는다. Go와 의도적으로 다름. **구현은 #118 첫 수집 뒤**, 태그 없는 `WAIT` 처리는 그 결과로 확정 (ADR-0015) | P0 | 둘 다 | – (Go는 평문 수용) | `03-protocol §9.2` |
+| FR-106 | **구현 예정.** `getState` 조회 타임아웃에서 SDK가 대응 응답을 관찰했는지와 인증 검증에 실패한 미검증 fault를 구분하는 공개 진단을 제공한다. 호출·시도 단위로 귀속하고 기존 결과·재시도·취소 정책을 보존한다. 관찰 값은 한정된 메타데이터다 | P1 | Infotainment | [Go PR #544](https://github.com/teslamotors/vehicle-command/pull/544) | #177, ADR-0018 |
+| FR-107 | **구현 예정.** `GetVehicleData` 조회에만 기본 비활성인 실험적 압축 옵션을 제공한다. 검증된 압축·비압축 응답은 기존 차량 데이터 계약으로 반환한다. 인증과 재생 검사 이후 상한을 둔 압축 해제를 수행한다. 전송 형식 구현은 인증된 응답 근거 뒤, 플랫폼별 차량 지원 표시는 실차 비교 뒤 확정한다 | P1 | Infotainment | 실험적 확장 | #177, #118, ADR-0018 |
 
 ### 5.12 샘플 앱과 로깅
 

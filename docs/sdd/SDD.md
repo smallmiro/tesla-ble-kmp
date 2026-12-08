@@ -363,6 +363,10 @@ public interface Vehicle {
 - iOS: SKIE가 `suspend` → `async throws`, `Flow` → `AsyncSequence`로 바꾸고, `sealed`는 `onEnum(of:)`로 Swift `switch`에서 다룬다. `VehicleResult`는 Swift에서 `switch onEnum(of: result) { case .success(let s): ... case .uncertain(let u): ... case .failure(let f): ... }`(실제 코드는 `samples/ios/Sources/SampleModel.swift`).
 - **Android 공개 API와 `apiCheck`:** `androidVehicleKeyStore`, `androidSessionCache`, `androidBleAvailability`는 공개 함수지만, 어느 모듈에도 Android용 BCV 덤프가 없어 `apiCheck`가 다루지 않는다. Android 변형의 공개 API 호환성 검사는 보류(deferred)한다.
 
+#### 조회 진단 및 압축 설계 (FR-106·107, #177)
+
+별도 `:sdk` 조회 진입점은 기존 `VehicleResult<VehicleData>`와 제한된 조회 메타데이터를 값 객체로 함께 반환한다. 내장 차량은 현재 조회 유스케이스를 공유하고, 진단 집계는 호출과 시도에 귀속한다. 실험 옵션은 기본 꺼짐이며 검증된 조회 응답에만 압축 해제 경로를 연다. 시그니처와 검증 단계, 압축 형식 확정 조건은 ADR-0018에 있다.
+
 ### 2.4 `:adapter-ble`
 
 - 구조: `KableGattConnector`(스캔·열기; 0213 구독은 **연결 전에** 시작해 연결 중 구독 실패를 `connect()` 예외로 받는다) / `KableGattLink`(`state`가 `Disconnected`가 되면 수신을 닫아 끊김을 알린다; `disconnect()`는 `NonCancellable`이되 플랫폼 끊김 대기는 5초로 제한) / `BleTransportFactory`·`BleTransport`(Kable 없는 코어). 팩토리에 넘기는 스코프는 `SupervisorJob`을 가져야 한다.
@@ -827,6 +831,7 @@ FakeVehicle(vin, vehicleKey: EcdhPrivateKey, crypto, random, timeSource)
 | 0015 | 명령 응답 인증 정책, 성공·데이터에 검증된 응답 요구, 2024.38 이전 펌웨어 미지원, Go와 의도적으로 다름 | 사용자 승인 (2026-11-01), FR-105 |
 | 0016 | 세션 캐시 counter 선예약(인증 요청이 쓰기 전에 counter + 16을 저장), 소진 처리, Go와 의도적으로 다름, ADR-0007 개정 | 사용자 승인 (2026-11-14), FR-017, H17 |
 | 0017 | iOS는 SPM으로 먼저 배포(static XCFramework, 두 단계 릴리스, 첫 버전 1.0.0), Android는 2단계 Maven Central, GitHub Packages·CocoaPods 미사용, PRD D13 개정 | 사용자 결정 (2026-11-14), D13 |
+| 0018 | 조회 타임아웃 관찰과 실험적 응답 압축 | 사용자 진행 승인 (2026-12-08), FR-106·FR-107, #177 |
 
 ---
 
