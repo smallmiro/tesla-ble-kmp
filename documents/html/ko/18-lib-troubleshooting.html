@@ -247,6 +247,7 @@
 </tbody>
 </table>
 <h3>응답 줄</h3>
+<p>상태 조회가 시간 초과되면 <code>StateQueries.read</code>는 디버그 로깅이 꺼져 있어도 호출별 관찰 값을 제공합니다. <code>auth=gcm-failed</code> 로그에는 여러 실패 원인이 포함됩니다. 검증 실패 원인을 특정할 수 없는 경우와 미검증 크기 오류를 구분하려면 <a href="16-lib-errors.html#sec-query-observation">상태 조회 타임아웃 시 응답 관찰</a>을 참고하세요.</p>
 <p>라이브러리는 받은 프레임마다 복호화 단계 뒤에 <code>[reply:vcsec]</code> 또는 <code>[reply:infotainment]</code> 한 줄을 남깁니다. 그래서 그 단계에서 버린 응답에도 줄이 있습니다. 줄은 <code>attempt=N auth=…</code>로 끝납니다. 그 프레임이 호출자에게 닿지 못하면 <code>[drop:handler-closed]</code> 또는 <code>[drop:queue-full]</code> 줄이 뒤따릅니다. 앱이 연결을 끊어 처리가 중단된 프레임에는 줄이 남지 않고 전달되지도 않으므로, 줄이 없다고 해서 응답이 오지 않았다고 단정할 수는 없습니다.</p>
 <table>
 <thead><tr><th>항목</th><th>뜻</th></tr></thead>

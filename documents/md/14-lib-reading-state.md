@@ -295,6 +295,17 @@ suspend fun getState(category: StateCategory, timeout: Duration? = null): Vehicl
 | Retries | `16-lib-errors.md` §Retries and timeouts: temporary errors from the vehicle are retried inside `timeout` with a new counter, nonce and `expires_at`, and a temporary write error writes the same bytes again; `Uncertain` is never resent. Unlike a command, a read keeps this retry after a failed write too: running it twice changes nothing |
 | Results | `16-lib-errors.md` §`getState` results |
 
+**Read with timeout diagnostics (FR-106).** On an open Infotainment session, use the SDK entry point below to read a category and obtain evidence specific to that call. The category selector, deadline, retries and `VehicleResult<VehicleData>` follow `getState`.
+
+```kotlin
+val options = StateQueryOptions.create() // uses the vehicle's configured command timeout
+val report = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+val result = report.result
+val observation = report.timeoutObservation
+```
+
+`timeoutObservation` is present only for `VehicleError.Timeout`. It summarizes matching replies across this read's attempts, including an earlier attempt if the deadline expires during backoff. A later success returns the data and a null observation. See [timeout observations](16-lib-errors.md#state-query-timeout-observations) for the four states and provider limits.
+
 ### A8.1 Categories
 
 `StateCategory` (`dev.mirolab.teslable.model`) has the 12 Go constants in the Go order. All 12 reply messages have a

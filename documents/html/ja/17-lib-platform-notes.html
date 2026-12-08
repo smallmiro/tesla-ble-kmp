@@ -196,6 +196,8 @@
 <li><code>timeout: nil</code> は引き続き「設定の既定値を使う」を意味します。</li>
 </ul>
 
+<p>診断付きで取得するには、<code>let options = StateQueryOptions.companion.create(timeout: Timeouts.shared.seconds(seconds: 8))</code> でオプションを作り、<code>let report = try await StateQueries.shared.read(vehicle: vehicle, category: .drive, options: options)</code> を呼び出します。設定済みのタイムアウトを使う場合は <code>timeout: nil</code> を渡してください。<code>report.result</code> から取得結果を読み、<code>onEnum(of:)</code> を使って値のある <code>report.timeoutObservation</code> を場合分けします。</p>
+
 <h2 id="sec-swift-generated">Swift: 生成された型 (getState)</h2>
 <p><code>getState</code> は Wire が生成した <code>VehicleData</code> を返します。この型は Swift では、手書きのモデルとは違う動きをします。完全な例は <a href="14-lib-reading-state.html#sec-a-reading">14. 車両状態の取得</a> にあります。これらの形はフレームワークに対する Swift の型チェックを通っていますが、Swift プログラムでは実行していません。</p>
 <ul>

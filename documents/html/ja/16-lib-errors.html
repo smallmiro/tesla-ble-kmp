@@ -146,6 +146,19 @@
 </table>
 <p>それ以外のエラーは、上のエラー型の表のとおりの意味です。画面では、2 つの主な <code>Uncertain</code> をエラー型で区別できます。サイズのエラーは車両が応答したことを、タイムアウトは何も返ってこなかったことを意味します。どちらもセッションを消す理由にはなりません。</p>
 
+<h3 id="sec-query-observation">状態取得のタイムアウト時の応答観測</h3>
+<p><code>StateQueries.read</code> は通常の取得結果とともに、省略可能な <code>timeoutObservation</code> を返します。タイムアウト時は、この値から呼び出しにどのような応答が届いたかを確認できます。</p>
+<table>
+<thead><tr><th>観測値</th><th>意味</th></tr></thead>
+<tbody>
+<tr><td><code>NoResponseObserved</code></td><td>SDK は進行中の試行に対応する応答を観測できませんでした。車両が応答を送信した可能性はあります。</td></tr>
+<tr><td><code>OtherResponseObserved</code></td><td>試行に対応する応答を観測しました。検証失敗の原因を特定できない場合や、BUSY 応答後の再試行待ちでタイムアウトした場合も含みます。</td></tr>
+<tr><td><code>UnverifiedFault</code></td><td>試行に対応する応答が <code>RESPONSE_MTU_EXCEEDED</code> を報告しましたが、認証タグの検証に失敗しました。報告されたコードは信頼できません。<code>count</code> は全試行での重複受信を含み、<code>Int.MAX_VALUE</code> に達するとそれ以上は増えません。</td></tr>
+<tr><td><code>Unavailable</code></td><td>SDK が外部の <code>Vehicle</code> 実装に取得を一度委譲し、その実装でタイムアウトが発生しました。</td></tr>
+</tbody>
+</table>
+<p>Android の組み込み暗号プロバイダーはタグの不一致を識別できます。現在の iOS プロバイダーは複数の失敗をまとめて扱うため、該当する応答は <code>OtherResponseObserved</code> に含まれます。送信前の <code>NoSession</code> では観測値は null です。再試行の判断には通常の取得結果を使ってください。未検証のサイズエラーコードからは、タイムアウトの原因や交渉済みの ATT MTU を特定できません。このコードを根拠に、車両の起動、再接続、キー登録、セッションのリセットを自動実行しないでください。応答圧縮 (FR-107) は実装予定です。</p>
+
 <h3 id="sec-size-limit"><code>getState</code> の応答サイズ上限</h3>
 <p>応答がサイズ上限を超えると、車両はデータを送りません。実車で観測された最大の応答は約 453 バイトで、仕様ではなく観測値です。<code>getState()</code> は <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code> を返し、アプリが応答を小さくする方法はありません。</p>
 <p>最も起きやすいのは <code>Drive</code> です。目的地の名前が長いほど頻繁になり、数十秒間失敗したという報告や、Model S/X のあるビルド（<code>2026.27.6.15</code>、韓国）では経路がなくてもほぼ常に失敗するという報告があります。</p>

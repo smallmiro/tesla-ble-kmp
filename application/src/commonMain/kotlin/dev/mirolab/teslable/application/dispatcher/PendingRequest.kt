@@ -34,6 +34,7 @@ public class PendingRequest internal constructor(
     internal val acceptsSessionInfo: Boolean = true,
     /** 원본에 없음 — 디스패처가 요청마다 매기는 불투명한 시도 번호(관찰 로그 `attempt=`, 재시도는 새 번호). 다른 뜻은 없다. */
     internal val attempt: Long = 0,
+    @Volatile private var queryObservation: QueryObservation? = null,
 ) : AutoCloseable {
     private val channel = Channel<RoutableMessage>(BUFFER_SIZE)
     private val requestHashBytes: ByteArray? = requestHash?.copyOf()
@@ -102,8 +103,20 @@ public class PendingRequest internal constructor(
     /** Go `expired`: 요청을 보낸 지 [lifetime]이 지났으면 동봉 세션정보를 버려야 한다. */
     internal fun expired(lifetime: Duration): Boolean = sentAt.elapsedNow() > lifetime
 
+    internal val observingQuery: Boolean get() = queryObservation != null
+
+    internal fun recordQueryReply(unverifiedMtuFault: Boolean) {
+        queryObservation?.record(attempt, unverifiedMtuFault)
+    }
+
+    internal fun retireQueryObservation() {
+        queryObservation?.retire(attempt)
+        queryObservation = null
+    }
+
     /** Go `Close()`: 더 이상 응답을 받지 않는다. 멱등. */
     override fun close() {
+        retireQueryObservation()
         closed = true
         channel.close()
     }

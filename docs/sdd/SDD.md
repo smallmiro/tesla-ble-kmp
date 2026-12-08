@@ -365,7 +365,7 @@ public interface Vehicle {
 
 #### 조회 진단 및 압축 설계 (FR-106·107, #177)
 
-별도 `:sdk` 조회 진입점은 기존 `VehicleResult<VehicleData>`와 제한된 조회 메타데이터를 값 객체로 함께 반환한다. 내장 차량은 현재 조회 유스케이스를 공유하고, 진단 집계는 호출과 시도에 귀속한다. 실험 옵션은 기본 꺼짐이며 검증된 조회 응답에만 압축 해제 경로를 연다. 시그니처와 검증 단계, 압축 형식 확정 조건은 ADR-0018에 있다.
+FR-106의 공개 진입점은 `StateQueries.read(vehicle, category, options)`다. `StateQueryReport`는 기존 결과와 시간 초과 때만 제공하는 `timeoutObservation`을 담는다. 내장 차량은 기존 조회와 재시도 경로를 공유하고, 외부 구현은 한 번 위임한 뒤 타임아웃에서 `Unavailable`을 반환한다. 수신 응답과 열린 시도를 대응시킨 뒤, 검증기가 태그 불일치를 식별한 경우에만 미검증 크기 오류를 집계한다. JCA는 이 판별을 제공하고 현재 iOS 프로바이더는 원인이 모호한 실패를 `OtherResponseObserved`로 처리한다. FR-107의 압축 옵션과 디코더는 인증된 응답 근거를 확보한 뒤 구현한다(ADR-0018).
 
 ### 2.4 `:adapter-ble`
 

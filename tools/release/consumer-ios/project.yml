@@ -40,7 +40,11 @@ targets:
     # The app stays at iOS 16 (the library's minimum). The test bundle is 17.0 because Xcode's XCTest libraries are built for 17.0 and
     # a 16.0 bundle makes the linker warn; the tests only run on the current simulator.
     deploymentTarget: "17.0"
-    sources: [ConsumerAppTests]
+    sources:
+      - ConsumerAppTests
+      # The local package exercises the API on this branch. Remote checks can target older releases.
+      - path: LocalTeslable/Tests
+        optional: true
     dependencies:
       - target: ConsumerApp
     settings:

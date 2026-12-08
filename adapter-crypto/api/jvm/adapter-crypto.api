@@ -2,9 +2,10 @@ public final class dev/mirolab/teslable/crypto/InMemoryVehicleKeyStoreKt {
 	public static final fun inMemoryVehicleKeyStore ()Ldev/mirolab/teslable/port/VehicleKeyStore;
 }
 
-public final class dev/mirolab/teslable/crypto/JcaCryptoPrimitives : dev/mirolab/teslable/port/CryptoPrimitives {
+public final class dev/mirolab/teslable/crypto/JcaCryptoPrimitives : dev/mirolab/teslable/port/CryptoPrimitives, dev/mirolab/teslable/port/GcmTagVerifier {
 	public fun <init> ()V
 	public fun aesGcmDecrypt ([B[B[B[B[B)[B
+	public fun aesGcmDecrypt ([B[B[B[B[BLkotlin/jvm/functions/Function0;)[B
 	public fun aesGcmEncrypt ([B[B[B[B)Ldev/mirolab/teslable/port/AesGcmOutput;
 	public fun constantTimeEquals ([B[B)Z
 	public fun hmacSha256 ([B[B)[B

@@ -247,6 +247,7 @@
 </tbody>
 </table>
 <h3>Reply lines</h3>
+<p>For a timed-out state read, <code>StateQueries.read</code> also provides a per-call observation with debug logging off. The <code>auth=gcm-failed</code> log category includes several failure causes. See <a href="16-lib-errors.html#sec-query-observation">state query timeout observations</a> to distinguish an ambiguous failure from an unverified size fault.</p>
 <p>The library writes one <code>[reply:vcsec]</code> or <code>[reply:infotainment]</code> line per received frame, after the decrypt step, so a reply that step dropped has its line too. The line ends with <code>attempt=N auth=…</code>. If the frame then does not reach the caller, a <code>[drop:handler-closed]</code> or <code>[drop:queue-full]</code> line follows. A frame whose processing is interrupted by the app disconnecting gets no line and is not delivered, so a missing line does not prove that no reply came.</p>
 <table>
 <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
