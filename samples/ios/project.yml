@@ -50,7 +50,8 @@ targets:
   TeslableSampleTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "16.0"
+    # Xcode의 시뮬레이터용 XCTest와 libXCTestSwiftSupport의 최소 버전이 iOS 17이다.
+    deploymentTarget: "17.0"
     sources: [Tests]
     dependencies:
       - target: TeslableSample
