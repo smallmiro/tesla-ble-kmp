@@ -5,6 +5,7 @@ package dev.mirolab.teslable.application.dispatcher
 
 import com.tesla.generated.universalmessage.Destination
 import com.tesla.generated.universalmessage.Domain
+import com.tesla.generated.universalmessage.MessageFault_E
 import com.tesla.generated.universalmessage.RoutableMessage
 import com.tesla.generated.universalmessage.SessionInfoRequest
 import dev.mirolab.teslable.InternalTeslableApi
@@ -404,15 +405,18 @@ public class Dispatcher
             message: RoutableMessage,
             auth: AuthMethod,
             lifetime: Duration,
+            queryObservation: QueryObservation? = null,
             onWriteInvoked: () -> Unit,
-        ): VehicleResult<PendingRequest> = sendWith(message, auth, lifetime, acceptsSessionInfo = true, onWriteInvoked)
+        ): VehicleResult<PendingRequest> = sendWith(message, auth, lifetime, acceptsSessionInfo = true, onWriteInvoked, queryObservation)
 
+        @Suppress("LongParameterList") // Call-specific write and query observers have independent lifetimes.
         private suspend fun sendWith(
             message: RoutableMessage,
             auth: AuthMethod,
             lifetime: Duration,
             acceptsSessionInfo: Boolean,
             onWriteInvoked: () -> Unit,
+            queryObservation: QueryObservation? = null,
         ): VehicleResult<PendingRequest> {
             if (!isListening) return VehicleResult.Failure(VehicleError.NotConnected)
             val domain = message.to_destination?.domain
@@ -425,8 +429,9 @@ public class Dispatcher
             val key = PendingKey(routingAddress, if (isVcsec) ByteString.EMPTY else uuid, domain)
             val addressed = message.copy(uuid = uuid, from_destination = Destination(routing_address = routingAddress))
             val outgoing = authorize(addressed, domain, auth, lifetime).valueOr { return it.toResult() }
-            val request = register(key, RequestHash.of(outgoing), acceptsSessionInfo)
-            return transmit(request, RoutableMessage.ADAPTER.encode(outgoing), uuid, onWriteInvoked)
+            val encoded = RoutableMessage.ADAPTER.encode(outgoing)
+            val request = register(key, RequestHash.of(outgoing), acceptsSessionInfo, queryObservation)
+            return transmit(request, encoded, uuid, onWriteInvoked)
         }
 
         /**
@@ -601,12 +606,17 @@ public class Dispatcher
         private suspend fun register(
             key: PendingKey,
             requestHash: ByteArray?,
-            acceptsSessionInfo: Boolean = true,
+            acceptsSessionInfo: Boolean,
+            queryObservation: QueryObservation?,
         ): PendingRequest =
             pendingMutex.withLock {
                 reapClosed()
                 lastAttempt++
-                PendingRequest(key, requestHash, timeSource.markNow(), acceptsSessionInfo, lastAttempt).also { pending[key] = it }
+                // Attach here, after authorization. Receiver shutdown retires registrations under this same mutex.
+                queryObservation?.open(lastAttempt)
+                val request = PendingRequest(key, requestHash, timeSource.markNow(), acceptsSessionInfo, lastAttempt, queryObservation)
+                pending[key] = request
+                request
             }
 
         private suspend fun lookup(key: PendingKey): PendingRequest? =
@@ -634,7 +644,10 @@ public class Dispatcher
 
         /** 연결이 끝났다: 닫힌 요청의 이력을 잊는다(새 연결에 옛 이력을 남기지 않는다). 시도 번호는 되돌리지 않고, 열린 요청의 등록과 전달도 그대로다. */
         private suspend fun forgetClosedRequests() {
-            pendingMutex.withLock { closedRequests.forget(lastAttempt) }
+            pendingMutex.withLock {
+                closedRequests.forget(lastAttempt)
+                pending.values.forEach { it.retireQueryObservation() }
+            }
         }
 
         /** Go `listen` 본문 + `process`: 수신 코루틴에서만 호출된다. */
@@ -669,11 +682,17 @@ public class Dispatcher
                 observeNoHandler(key, message, bytes)
                 return
             }
+            // Verification can suspend past the query deadline. A matched frame is already an observation.
+            handler.recordQueryReply(unverifiedMtuFault = false)
             // 차량은 desync가 의심되면 오류 응답에 세션정보를 동봉한다. 반영한 뒤에도 응답은 핸들러로 전달한다.
             checkForSessionUpdate(message, handler)
             val decryption = decryptIfNeeded(message, handler)
             // 복호화가 버린 응답도 한 줄 남긴다. 복호화 결과가 아니라 받은 그대로의 message로 만든다(FR-112).
             // 위 두 호출 중에 취소되면(stop) 이 응답은 auth를 알 수 없으므로 줄도 전달도 없다
+            val reportedFault = message.signedMessageStatus?.signed_message_fault
+            if (decryption.tagMismatch && reportedFault == MessageFault_E.MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED) {
+                handler.recordQueryReply(unverifiedMtuFault = true)
+            }
             observeReply(handler, message, bytes, decryption.auth)
             val deliverable = decryption.deliverable ?: return
             // checkForSessionUpdate/decryptIfNeeded가 실행되는 동안
@@ -877,6 +896,7 @@ public class Dispatcher
         private class Decryption(
             val deliverable: RoutableMessage?,
             val auth: ReplyAuth,
+            val tagMismatch: Boolean = false,
         )
 
         /** Go `decrypt` + `session.decrypt`: 평문이면 그대로, 암호문이면 복호화 후 요청별 윈도우 검사. [Decryption.auth]는 원본에 없는 진단 값이다. */
@@ -886,7 +906,9 @@ public class Dispatcher
         ): Decryption {
             if (message.signature_data?.AES_GCM_Response_data == null) return Decryption(message, ReplyAuth.NONE)
             val id = message.request_uuid.hex()
-            val result = sessions[handler.key.domain]?.decrypt(message, handler.requestHash ?: ByteArray(0))
+            var tagMismatch = false
+            val onTagMismatch: (() -> Unit)? = if (handler.observingQuery) ({ tagMismatch = true }) else null
+            val result = sessions[handler.key.domain]?.decrypt(message, handler.requestHash ?: ByteArray(0), onTagMismatch)
             if (result == null) {
                 logger.log(LogLevel.WARN, TAG) {
                     "[$id] Error decrypting vehicle response: could not decrypt vehicle response without a session"
@@ -896,7 +918,7 @@ public class Dispatcher
             return when (result) {
                 is SignerResult.Fault -> {
                     logger.log(LogLevel.WARN, TAG) { "[$id] Error decrypting vehicle response: ${result.fault.name}: ${result.detail}" }
-                    Decryption(null, ReplyAuth.GCM_FAILED)
+                    Decryption(null, ReplyAuth.GCM_FAILED, tagMismatch)
                 }
 
                 is SignerResult.Ok -> {

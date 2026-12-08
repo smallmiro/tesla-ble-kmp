@@ -5,6 +5,7 @@ package dev.mirolab.teslable.application.dispatcher
 import com.tesla.generated.signatures.SessionInfo
 import com.tesla.generated.universalmessage.MessageFault_E
 import com.tesla.generated.universalmessage.RoutableMessage
+import dev.mirolab.teslable.InternalTeslableApi
 import dev.mirolab.teslable.model.PublicKeyBytes
 import dev.mirolab.teslable.model.Vin
 import dev.mirolab.teslable.port.CryptoPrimitives
@@ -317,9 +318,19 @@ public class SessionState internal constructor(
     public suspend fun decrypt(
         message: RoutableMessage,
         requestHash: ByteArray,
+    ): SignerResult<Signer.DecryptedResponse>? = decrypt(message, requestHash, null)
+
+    @OptIn(InternalTeslableApi::class)
+    internal suspend fun decrypt(
+        message: RoutableMessage,
+        requestHash: ByteArray,
+        onTagMismatch: (() -> Unit)?,
     ): SignerResult<Signer.DecryptedResponse>? =
         mutex.withLock {
-            signer?.decrypt(message, requestHash)?.also { if (it is SignerResult.Ok) unconfirmedRestore = false }
+            val current = signer ?: return@withLock null
+            val result = current.decrypt(message, requestHash, onTagMismatch)
+            if (result is SignerResult.Ok) unconfirmedRestore = false
+            result
         }
 
     /** Go `export`: 캐시용 `SessionInfo` 바이트. 세션이 없으면 null. */

@@ -22,6 +22,29 @@ class PendingRequestTest {
     private val key = PendingKey(ByteArray(16) { 1 }.toByteString(), ByteString.EMPTY, Domain.DOMAIN_VEHICLE_SECURITY)
 
     @Test
+    fun retiringAnAttemptRejectsItsLateReportsWhileRetainingPreviousEvidence() =
+        runTest {
+            val observations = QueryObservation()
+            observations.open(1)
+            val first = PendingRequest(key, null, testTimeSource.markNow(), attempt = 1, queryObservation = observations)
+            first.recordQueryReply(unverifiedMtuFault = true)
+            first.close()
+            observations.open(2)
+            observations.record(1, unverifiedMtuFault = true)
+            observations.retire(1)
+            observations.record(2, unverifiedMtuFault = true)
+            assertEquals(2, observations.snapshot.unverifiedMtuFaults)
+        }
+
+    @Test
+    fun unverifiedCountSaturatesAtIntMax() {
+        val nearLimit = QueryObservation.State(unverifiedMtuFaults = Int.MAX_VALUE - 1)
+        val full = nearLimit.record(unverifiedMtuFault = true)
+        assertEquals(Int.MAX_VALUE, full.unverifiedMtuFaults)
+        assertEquals(full, full.record(unverifiedMtuFault = true))
+    }
+
+    @Test
     fun buffersTenResponsesThenDropsLikeGo() =
         // receiver.go receiverBufferSize = 10; dispatcher.go process: select { handler.ch <- message; default: drop }
         runTest {

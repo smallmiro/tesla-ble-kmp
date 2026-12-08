@@ -11027,6 +11027,10 @@ public abstract interface class dev/mirolab/teslable/port/EcdhPrivateKey {
 	public abstract fun sharedX (Ldev/mirolab/teslable/model/PublicKeyBytes;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class dev/mirolab/teslable/port/GcmTagVerifier {
+	public abstract fun aesGcmDecrypt ([B[B[B[B[BLkotlin/jvm/functions/Function0;)[B
+}
+
 public final class dev/mirolab/teslable/port/KeyAccessibility : java/lang/Enum {
 	public static final field AFTER_FIRST_UNLOCK Ldev/mirolab/teslable/port/KeyAccessibility;
 	public static final field WHEN_UNLOCKED Ldev/mirolab/teslable/port/KeyAccessibility;
@@ -11273,6 +11277,7 @@ public final class dev/mirolab/teslable/protocol/Signer : java/lang/AutoCloseabl
 	public synthetic fun <init> (Ldev/mirolab/teslable/protocol/Session;Ldev/mirolab/teslable/model/Vin;[BIILdev/mirolab/teslable/port/CryptoPrimitives;Ldev/mirolab/teslable/port/RandomSource;Lkotlin/time/TimeSource;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public final fun decrypt (Lcom/tesla/generated/universalmessage/RoutableMessage;[B)Ldev/mirolab/teslable/protocol/SignerResult;
+	public final fun decrypt (Lcom/tesla/generated/universalmessage/RoutableMessage;[BLkotlin/jvm/functions/Function0;)Ldev/mirolab/teslable/protocol/SignerResult;
 	public final fun encrypt-HG0u8IE (Lcom/tesla/generated/universalmessage/RoutableMessage;J)Ldev/mirolab/teslable/protocol/SignerResult;
 	public final fun exportSessionInfo ()[B
 	public final fun getCounter-pVg5ArA ()I

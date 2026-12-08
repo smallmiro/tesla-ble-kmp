@@ -196,6 +196,8 @@
 <li><code>timeout: nil</code> still means "use the config default".</li>
 </ul>
 
+<p>For a read with diagnostics, create options with <code>let options = StateQueryOptions.companion.create(timeout: Timeouts.shared.seconds(seconds: 8))</code> and call <code>let report = try await StateQueries.shared.read(vehicle: vehicle, category: .drive, options: options)</code>. Use <code>timeout: nil</code> for the configured default. Read <code>report.result</code> and use <code>onEnum(of:)</code> on a present <code>report.timeoutObservation</code>.</p>
+
 <h2 id="sec-swift-generated">Swift: generated types (getState)</h2>
 <p><code>getState</code> returns the Wire generated <code>VehicleData</code>, which behaves differently in Swift from the hand-written models. The full example is in <a href="14-lib-reading-state.html#sec-a-reading">14. Reading Vehicle State</a>. These forms pass a Swift typecheck against the framework; they have not run in a Swift program.</p>
 <ul>

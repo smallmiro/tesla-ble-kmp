@@ -1895,6 +1895,10 @@ abstract interface dev.mirolab.teslable.port/EcdhPrivateKey { // dev.mirolab.tes
     abstract suspend fun sharedX(dev.mirolab.teslable.model/PublicKeyBytes): kotlin/ByteArray // dev.mirolab.teslable.port/EcdhPrivateKey.sharedX|sharedX(dev.mirolab.teslable.model.PublicKeyBytes){}[0]
 }
 
+abstract interface dev.mirolab.teslable.port/GcmTagVerifier { // dev.mirolab.teslable.port/GcmTagVerifier|null[0]
+    abstract fun aesGcmDecrypt(kotlin/ByteArray, kotlin/ByteArray, kotlin/ByteArray, kotlin/ByteArray, kotlin/ByteArray, kotlin/Function0<kotlin/Unit>): kotlin/ByteArray? // dev.mirolab.teslable.port/GcmTagVerifier.aesGcmDecrypt|aesGcmDecrypt(kotlin.ByteArray;kotlin.ByteArray;kotlin.ByteArray;kotlin.ByteArray;kotlin.ByteArray;kotlin.Function0<kotlin.Unit>){}[0]
+}
+
 abstract interface dev.mirolab.teslable.port/SessionCache { // dev.mirolab.teslable.port/SessionCache|null[0]
     abstract suspend fun clear(dev.mirolab.teslable.model/Vin) // dev.mirolab.teslable.port/SessionCache.clear|clear(dev.mirolab.teslable.model.Vin){}[0]
     abstract suspend fun load(dev.mirolab.teslable.model/Vin, dev.mirolab.teslable.model/KeyId): kotlin.collections/List<dev.mirolab.teslable.cache/CachedSession> // dev.mirolab.teslable.port/SessionCache.load|load(dev.mirolab.teslable.model.Vin;dev.mirolab.teslable.model.KeyId){}[0]
@@ -12799,6 +12803,7 @@ final class dev.mirolab.teslable.protocol/Signer : kotlin/AutoCloseable { // dev
 
     final fun close() // dev.mirolab.teslable.protocol/Signer.close|close(){}[0]
     final fun decrypt(com.tesla.generated.universalmessage/RoutableMessage, kotlin/ByteArray): dev.mirolab.teslable.protocol/SignerResult<dev.mirolab.teslable.protocol/Signer.DecryptedResponse> // dev.mirolab.teslable.protocol/Signer.decrypt|decrypt(com.tesla.generated.universalmessage.RoutableMessage;kotlin.ByteArray){}[0]
+    final fun decrypt(com.tesla.generated.universalmessage/RoutableMessage, kotlin/ByteArray, kotlin/Function0<kotlin/Unit>?): dev.mirolab.teslable.protocol/SignerResult<dev.mirolab.teslable.protocol/Signer.DecryptedResponse> // dev.mirolab.teslable.protocol/Signer.decrypt|decrypt(com.tesla.generated.universalmessage.RoutableMessage;kotlin.ByteArray;kotlin.Function0<kotlin.Unit>?){}[0]
     final fun encrypt(com.tesla.generated.universalmessage/RoutableMessage, kotlin.time/Duration): dev.mirolab.teslable.protocol/SignerResult<com.tesla.generated.universalmessage/RoutableMessage> // dev.mirolab.teslable.protocol/Signer.encrypt|encrypt(com.tesla.generated.universalmessage.RoutableMessage;kotlin.time.Duration){}[0]
     final fun exportSessionInfo(): kotlin/ByteArray // dev.mirolab.teslable.protocol/Signer.exportSessionInfo|exportSessionInfo(){}[0]
     final fun timestamp(): kotlin/UInt // dev.mirolab.teslable.protocol/Signer.timestamp|timestamp(){}[0]

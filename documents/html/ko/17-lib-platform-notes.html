@@ -196,6 +196,8 @@
 <li><code>timeout: nil</code>은 여전히 "설정 기본값 사용"입니다.</li>
 </ul>
 
+<p>진단과 함께 조회하려면 <code>let options = StateQueryOptions.companion.create(timeout: Timeouts.shared.seconds(seconds: 8))</code>로 옵션을 만들고 <code>let report = try await StateQueries.shared.read(vehicle: vehicle, category: .drive, options: options)</code>를 호출하세요. 설정된 기본 제한 시간을 사용하려면 <code>timeout: nil</code>을 넘깁니다. <code>report.result</code>에서 조회 결과를 읽고, <code>onEnum(of:)</code>로 값이 있는 <code>report.timeoutObservation</code>을 분기하세요.</p>
+
 <h2 id="sec-swift-generated">Swift: 생성된 타입(getState)</h2>
 <p><code>getState</code>는 Wire가 생성한 <code>VehicleData</code>를 돌려주며, 이 타입은 Swift에서 직접 작성한 모델과 다르게 동작합니다. 전체 예제는 <a href="14-lib-reading-state.html#sec-a-reading">14. 차량 상태 조회</a>에 있습니다. 이 형태들은 프레임워크를 대상으로 한 Swift 타입 검사를 통과했으며, Swift 프로그램에서 실행해 보지는 않았습니다.</p>
 <ul>

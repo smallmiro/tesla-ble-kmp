@@ -1435,6 +1435,36 @@ val result = Timeouts.millisecondsOf(timeout = 10.seconds)
 
 Long milliseconds; null input gives -1. Example: 10 seconds → 10000.
 
+### StateQueries.read
+
+```kotlin
+public suspend fun read( vehicle: Vehicle, category: StateCategory, options: StateQueryOptions): StateQueryReport
+```
+
+- `vehicle: Vehicle` (required): Connected vehicle to read.
+- `category: StateCategory` (required): One category per request. All 12 values and fields are in Reading state.
+- `options: StateQueryOptions` (required): Options for this read. The default uses the configured command timeout.
+
+```kotlin
+val result = StateQueries.read(vehicle = vehicle, category = StateCategory.CHARGE, options = StateQueryOptions.create())
+```
+
+The ordinary read result and, on timeout, observations for that call.
+
+### StateQueryOptions.create
+
+```kotlin
+public fun create(timeout: Duration? = null): StateQueryOptions
+```
+
+- `timeout: Duration?` (null): Whole-call time limit. null uses the config default: commands 5 s, handshake 20 s, connect 30 s, pairing 60 s.
+
+```kotlin
+val result = StateQueryOptions.create(timeout = 10.seconds)
+```
+
+StateQueryOptions. See the linked instructions and model declarations for semantics and exceptions.
+
 ### platformKeyFormFactor.platformKeyFormFactor
 
 ```kotlin
@@ -2095,6 +2125,31 @@ public val scanObservation: ConnectScanObservation? get()
 public val connection: StateFlow<TransportState>
 public val sessions: StateFlow<Map<VehicleDomain, SessionStatus>>
 public val events: Flow<VehicleEvent>
+```
+
+
+
+### StateQueryReport
+
+
+
+```kotlin
+public class StateQueryOptions
+public enum class StateQueryReportedFault
+    RESPONSE_MTU_EXCEEDED
+public sealed interface StateQueryTimeoutObservation
+public data object NoResponseObserved : StateQueryTimeoutObservation
+public data object OtherResponseObserved : StateQueryTimeoutObservation
+public class UnverifiedFault
+public data object Unavailable : StateQueryTimeoutObservation
+public class StateQueryReport
+
+// Properties (including derived properties)
+timeout: Duration?
+reportedFault: StateQueryReportedFault
+count: Int
+result: VehicleResult<VehicleData>
+timeoutObservation: StateQueryTimeoutObservation?
 ```
 
 
@@ -3234,6 +3289,7 @@ and `ja/` in the same PR (AGENTS.md §3 rule 13).
 | Broadcast events `vehicle.events` (`Flow<VehicleEvent>`) and `VehicleStatus.gear` (FR-035, FR-036; issue #91, ahead of M5) | Done (the broadcasts were observed on a real car; the `events` API itself is checked with FakeVehicle tests, real-vehicle check pending) | `14-lib-reading-state.md` B2, `12-lib-getting-started.md` |
 | Key accessibility for a locked iPhone: `KeyAccessibility`, `VehicleKey.accessibility`, `getOrCreate(alias, policy, accessibility)`, `KeyStoreError.Locked` (FR-037, ADR-0014; issue #91). `startSession()` also returns `Locked`, without retrying, when the phone lock blocks a key read earlier, and that cache restore keeps the cache (issue #96) | Done (unit tests with fakes; the Keychain round trip, the Secure Enclave error on a locked iPhone and use on a locked iPhone are checked later on a device) | `13-lib-pairing.md` §Key accessibility, `16-lib-errors.md`, `17-lib-platform-notes.md` §Key storage |
 | Infotainment state query `getState(category)`, 12 categories (FR-033, #115, #116; ahead of the rest of M5) | Done (FakeVehicle tests and iOS observations on one car for 11 of 12 categories; remaining checks: #118) | `14-lib-reading-state.md` A8, `16-lib-errors.md` §`getState` results |
+| State query timeout observations (FR-106, #177) | Available in source on Android and iOS. The built-in Android provider can identify a failed authentication tag. Vehicle validation is pending (#118). | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
 | Connect scan observation `Vehicle.scanObservation` (`ConnectScanObservation`: time to the scan hit, RSSI, open attempt) and the `[connect:scan-hit]` observation log line (FR-038, #134, not part of M5) | Done (fake connector tests and four iOS connections on 2026-11-13 and 2026-11-14; Android device check pending) | `12-lib-getting-started.md` §Connect scan observation, `18-lib-troubleshooting.md` §Observation log (development) |
 | Session cache counter reservation: the cached anti-replay counter is stored before it is used, so the first request after a process ended without `disconnect()` is no longer refused once (FR-017, ADR-0016, issue H17; no API change) | Done (checked with FakeVehicle tests; real-vehicle check pending, analysis scenario N10) | `17-lib-platform-notes.md` §Session cache, `19-lib-architecture.md` §Session cache, `16-lib-errors.md` §Retries and timeouts |
 | Infotainment commands: 51 `Vehicle` methods for climate, charging and power, charge port, body, security, media, software update and `ping()` (FR-034, FR-050–053, FR-060–085, FR-090–092; M5) | Done (checked with FakeVehicle tests and a Swift typecheck). Real-vehicle checks, including the conditions for BLE volume control, are pending (#118). | `15-lib-commands.md` §Implemented: Infotainment, `16-lib-errors.md` §Invalid arguments, `17-lib-platform-notes.md` §Swift: command arguments |
@@ -4271,6 +4327,17 @@ suspend fun getState(category: StateCategory, timeout: Duration? = null): Vehicl
 | Timeout | `timeout = null` uses `commandTimeout` (5 s) |
 | Retries | `16-lib-errors.md` §Retries and timeouts: temporary errors from the vehicle are retried inside `timeout` with a new counter, nonce and `expires_at`, and a temporary write error writes the same bytes again; `Uncertain` is never resent. Unlike a command, a read keeps this retry after a failed write too: running it twice changes nothing |
 | Results | `16-lib-errors.md` §`getState` results |
+
+**Read with timeout diagnostics (FR-106).** On an open Infotainment session, use the SDK entry point below to read a category and obtain evidence specific to that call. The category selector, deadline, retries and `VehicleResult<VehicleData>` follow `getState`.
+
+```kotlin
+val options = StateQueryOptions.create() // uses the vehicle's configured command timeout
+val report = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+val result = report.result
+val observation = report.timeoutObservation
+```
+
+`timeoutObservation` is present only for `VehicleError.Timeout`. It summarizes matching replies across this read's attempts, including an earlier attempt if the deadline expires during backoff. A later success returns the data and a null observation. See [timeout observations](16-lib-errors.md#state-query-timeout-observations) for the four states and provider limits.
 
 ### A8.1 Categories
 
@@ -5760,6 +5827,19 @@ Any other error means what the `VehicleError` table above says. The UI tells the
 error type: a size fault means the vehicle answered, a timeout means nothing came back. Neither is a reason to clear the
 session.
 
+## State query timeout observations
+
+`StateQueries.read` returns the ordinary result in `StateQueryReport.result`. Only a timeout carries a `StateQueryTimeoutObservation` in `report.timeoutObservation`. Use the result for retry decisions.
+
+| Observation | Meaning |
+| --- | --- |
+| `NoResponseObserved` | The SDK observed no reply matched to an open attempt of this read. The vehicle may still have transmitted. |
+| `OtherResponseObserved` | A reply matched, including an ambiguous verification failure or a BUSY reply followed by a timeout during backoff. |
+| `UnverifiedFault` | A matching reply reported `StateQueryReportedFault.RESPONSE_MTU_EXCEEDED` and its authentication tag failed verification. The code is untrusted. `count` includes duplicate qualifying frames across attempts and saturates at `Int.MAX_VALUE`. |
+| `Unavailable` | An external `Vehicle` implementation timed out. The SDK delegated the read once and has no dispatcher observations for it. |
+
+The built-in Android provider distinguishes a tag mismatch. The current iOS provider groups several cryptographic failures, so a matched failure there contributes to `OtherResponseObserved`. A pre-send `NoSession` is a non-timeout result and has a null observation. An unverified size report does not establish the cause of a DRIVE gap or the negotiated ATT MTU. It calls for no automatic wake, reconnect, key enrollment or session reset. Experimental response compression (FR-107) is pending.
+
 ## Response size limit on `getState` (FR-033, #116)
 
 The vehicle returns no data when its reply exceeds a size limit. The largest reply seen on real vehicles is about
@@ -6011,6 +6091,15 @@ report (2026-11-14, F24 and F25) describes what happened on one iPhone and vehic
   (Swift: `TeslaBleConfig.companion.withSeconds(...)`) builds a config from seconds. All arguments are required;
   `commandLifetime` keeps its default. `TeslaBleConfig.companion.default(logger:)` is unchanged.
 - `timeout: nil` still means "use the config default".
+
+For a read with diagnostics, pass the boxed timeout to the options factory, then pass all arguments to the SKIE entry point.
+
+```swift
+let options = StateQueryOptions.companion.create(timeout: Timeouts.shared.seconds(seconds: 8))
+let report = try await StateQueries.shared.read(vehicle: vehicle, category: .drive, options: options)
+```
+
+Use `timeout: nil` for the vehicle default. Read `report.result` in the usual way. If `report.timeoutObservation` is present, use `onEnum(of:)` to switch on its four cases.
 
 ## Swift: generated types (`getState`)
 
@@ -6271,6 +6360,8 @@ on a real car or not) is in `14-lib-reading-state.md` Part B. The BLE transport 
 | `key=sha1:xxxxxxxx` | Public key: first 4 bytes of its SHA-1 only |
 
 ### Reply lines
+
+For a timed-out state read, `StateQueries.read` exposes a per-call observation even with debug logging off. The `auth=gcm-failed` log category includes multiple failure causes. Consult the [structured timeout observation](16-lib-errors.md#state-query-timeout-observations) for the distinction between an ambiguous failure and an unverified size fault.
 
 A `[reply:vcsec]` or `[reply:infotainment]` line is written once per received frame, after the decrypt step, so a reply
 that step dropped has its line too. It ends with ` attempt=<N> auth=<value>`. If the frame then does not reach the caller,
