@@ -20,17 +20,20 @@ extension StateFields {
         pairs.first { $0.1 != nil }?.0
     }
 
+    static func chargingStateName(_ state: ChargeState.ChargingState?) -> String? {
+        guard let state else { return nil }
+        return member([
+            ("Unknown", state.Unknown), ("Disconnected", state.Disconnected), ("NoPower", state.NoPower), ("Starting", state.Starting),
+            ("Charging", state.Charging), ("Complete", state.Complete), ("Stopped", state.Stopped), ("Calibrating", state.Calibrating),
+        ])
+    }
+
     static func chargeValues(_ c: ChargeState?) -> ChargeValues {
         guard let c else { return ChargeValues() }
         return ChargeValues(
             batteryLevel: int(c.battery_level), usableBatteryLevel: int(c.usable_battery_level),
             batteryRange: float(c.battery_range), estBatteryRange: float(c.est_battery_range), idealBatteryRange: float(c.ideal_battery_range),
-            chargingState: c.charging_state.flatMap { s in
-                member([
-                    ("Unknown", s.Unknown), ("Disconnected", s.Disconnected), ("NoPower", s.NoPower), ("Starting", s.Starting),
-                    ("Charging", s.Charging), ("Complete", s.Complete), ("Stopped", s.Stopped), ("Calibrating", s.Calibrating),
-                ])
-            },
+            chargingState: chargingStateName(c.charging_state),
             chargerPower: int(c.charger_power), chargerVoltage: int(c.charger_voltage),
             chargerActualCurrent: int(c.charger_actual_current), chargerPilotCurrent: int(c.charger_pilot_current),
             minutesToFullCharge: int(c.minutes_to_full_charge), chargeLimitSoc: int(c.charge_limit_soc),
