@@ -59,7 +59,7 @@
 
 <div class="callout warn">
 <strong>現在の実装範囲</strong>
-<p>A 部のクエリは、<code>getState()</code>（A8）を含めて実装済みです。FakeVehicle のテストで確認しており、まだ実車では確認していません。車両のブロードキャスト（B 部）は <code>vehicle.events</code> でアプリに届き（B2）、観察ログでも引き続き見られます。</p>
+<p>A 部のクエリは、<code>getState()</code>（A8）を含めて実装済みです。FakeVehicle のテストで確認し、実車 1 台で 12 カテゴリ中 11 カテゴリを iOS から観測しました（<a href="#sec-a-unconfirmed">A8.5</a>、#118）。車両のブロードキャスト（B 部）は <code>vehicle.events</code> でアプリに届き（B2）、観察ログでも引き続き見られます。</p>
 </div>
 
 <div class="toc"><strong>このページの内容</strong><ol>
@@ -295,7 +295,7 @@
 <p><code>InformationRequestType</code> には <code>GET_TOKEN</code> 1、<code>GET_COUNTER</code> 2、<code>GET_EPHEMERAL_PUBLIC_KEY</code> 3、<code>GET_SESSION_DATA</code> 4、<code>GET_PERSONALIZATION_INFO</code> 7、<code>GET_KEYSTATUS_INFO</code> 8、<code>GET_ACTIVE_KEY</code> 9、<code>GET_CAPABILITIES</code> 16（Teslemetry のみ）も定義されています。ライブラリはどれも送らず、API もありません。<code>getState(category)</code> はこれらには含まれず、インフォテインメントに送られます（A8）。</p>
 
 <h2 id="sec-a-getstate">A8. getState(category)</h2>
-<p><code>getState</code> は、バッテリー、空調、速度、位置など、インフォテインメントの 12 カテゴリのうち 1 つを読みます。FakeVehicle のテストで確認しています。<strong>この節の内容は、まだ実車では何も確認されていません</strong> (<a href="#sec-a-unconfirmed">A8.5</a>)。</p>
+<p><code>getState</code> は、バッテリー、空調、速度、位置など、インフォテインメントの 12 カテゴリのうち 1 つを読みます。FakeVehicle のテストは 12 カテゴリすべてを対象とします。iOS サンプルが実車 1 台で観測した内容と残る確認項目は <a href="#sec-a-unconfirmed">A8.5</a> を参照してください。</p>
 <pre><code class="language-kotlin"><span class="k">suspend</span> <span class="k">fun</span> <span class="f">getState</span>(category: <span class="t">StateCategory</span>, timeout: <span class="t">Duration</span>? = <span class="n">null</span>): <span class="t">VehicleResult</span>&lt;<span class="t">VehicleData</span>&gt;
 </code></pre>
 <table>
@@ -498,10 +498,17 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 </table>
 <p><code>native_latitude_d</code>、<code>geo_latitude_d</code> などの倍精度の変種は <code>TESLEMETRY-EXT</code> です。使わないでください。</p>
 
-<h3 id="sec-a-unconfirmed">A8.5 実車で確認されていないこと (#118)</h3>
+<h3 id="sec-a-unconfirmed">A8.5 実車での観測と残る確認項目 (#118)</h3>
+<p>iOS サンプルは実車 1 台で 12 カテゴリ中 11 カテゴリの応答を受け取りました。ファームウェアのバージョンは未記録です。</p>
 <ul>
-<li><code>getState</code> の全体: これまで FakeVehicle に対してしか実行されていません。</li>
-<li>各カテゴリが実際にどのフィールドを持つか、そしてどのくらいの頻度で更新されるか。</li>
+<li>走行中と駐車中: <code>DRIVE</code>、<code>MEDIA</code>、<code>MEDIA_DETAIL</code>、<code>LOCATION</code>、<code>TIRE_PRESSURE</code>、<code>PARENTAL_CONTROLS</code>。</li>
+<li>駐車中に各 1 回リクエスト: <code>CHARGE</code>、<code>CLIMATE</code>、<code>SOFTWARE_UPDATE</code>、<code>CHARGE_SCHEDULE</code>、<code>PRECONDITIONING_SCHEDULE</code>。</li>
+<li>他のクライアントが動作中に送った <code>CLOSURES</code> リクエスト 1 回には応答がありませんでした。これらの記録で最も大きい応答フレームの全体サイズは 436 B で、サンプル自身のリクエストでサイズエラーは発生しませんでした。</li>
+<li>サンプルは自身がマッピングするフィールドを確認しました。<code>LOCATION</code> の <code>gps_as_of</code> は走行時の記録に含まれ、駐車時の記録には含まれませんでした。<code>TIRE_PRESSURE</code> の <code>tpms_last_seen_pressure_time_*</code> フィールド 4 個は駐車時の記録に含まれ、走行時の記録には含まれませんでした。繰り返した 22 回の <code>LOCATION</code> リクエストはすべて同じフィールド構成を返しました。最短間隔は 0.9 秒で、試した間隔で頻度制限は観測されませんでした。</li>
+</ul>
+<p>追加の根拠が必要な項目です。</p>
+<ul>
+<li>車両やファームウェアによるフィールドの有無と更新頻度。</li>
 <li><code>speed</code> と <code>speed_float</code> の単位。km/h や mph と決めつけないでください。</li>
 <li><code>timestamp</code> が何を示すか: 測定の時刻か、応答の時刻か。それが分かるまでは、A8.3 の確認が最善です。</li>
 <li>起こすのにどのくらいかかるか、そしてスリープ中のインフォテインメントコンピューターがリクエストをどう扱うか。テストは応答がない場合としてモデル化しています。実車が代わりに busy を返す場合、ライブラリはタイムアウトまで再試行し、結果は <code>Failure(Timeout(afterSend = false))</code> になることがあります (<a href="16-lib-errors.html#sec-getstate">16. エラー処理</a>)。</li>
@@ -722,6 +729,7 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 <li><strong>1 分間静かなのは正常です。</strong><code>Status</code> フレームの間隔は 60 秒になることがあるので、60 秒まで届かなくてもリンクの状態は分かりません。リンクは最後のイベントからの経過時間ではなく <code>connection</code> で判断してください。</li>
 <li><strong>トランク:</strong> 外側から手でトランクを開け閉めしたときはブロードキャストが来ました (<code>rearTrunk = OPEN</code>、その後 <code>closureStatuses</code> なし)。室内ボタンでは<strong>来なかった</strong>ため、<code>events</code> でトランクを追跡するアプリには <code>CLOSED</code> のまま見えます。トランクの状態が重要なときは <code>vehicleStatus()</code> で確認してください。</li>
 <li><strong>起動中の車両:</strong> スリープ中の車両の最初のフレームでは、開閉状態が <code>UNKNOWN</code>、<code>gear = UNKNOWN</code> になることがあります。実際の値は約 0.5 秒以内に続きます (B3.1)。これらの <code>UNKNOWN</code> を変化として扱わないでください。これらのフレームではロック状態も <code>UNLOCKED</code> と読まれますが、<code>UNLOCKED</code> はエンコードされない値なので、車両がまだロックされていたかは分かりません。重要な場合は <code>vehicleStatus()</code> で確認してください。</li>
+<li><strong>車両から離れたときのロック (有力):</strong> 6 件の観測で、<code>LOCKED</code> のブロードキャストから 11.7〜27.4 秒間リンクが維持されました (B3.1)。リンクが切れる時点は <code>connection</code> で確認してください。</li>
 <li><strong>起きている車両の <code>gear = UNKNOWN</code> (有力):</strong> 駐車中で起きていて人がいる車両が、ギアフィールドのない 24 バイトのフレームを 2 回送り、0.1 秒以内に通常の <code>PARK</code> フレームが続きました。その <code>UNKNOWN</code> を変化として扱わないでください。</li>
 <li><strong>購読:</strong> 収集は始めた瞬間から受け取ります。それより前のブロードキャストは再送されません。複数の場所で収集すると、それぞれがすべてのイベントを受け取ります。</li>
 <li><strong>終わり:</strong> <code>connection</code> が理由を問わず <code>Disconnected</code> になるか <code>disconnect()</code> を呼ぶと、先に起きたほうでフローは例外なく正常に終わります。その後に始めた収集はすぐに終わります。その瞬間に受け渡し中だったフレームは失われることがあります。再接続の判断は <code>connection</code> で行い、リンクが切れた後も <code>disconnect()</code> は呼んでください。新しい接続は、自分の <code>events</code> を持つ新しい <code>Vehicle</code> です。</li>
@@ -748,32 +756,33 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 <table>
 <thead><tr><th>フィールド</th><th>状態</th><th>観察内容</th></tr></thead>
 <tbody>
-<tr><td><code>vehicleLockState</code> (2)</td><td><span class="badge ok">確認済み</span></td><td>接続直後は <code>UNLOCKED</code>、ドアを閉めて着席している間は <code>INTERNAL_LOCKED</code> が繰り返され、降りた後は <code>LOCKED</code>、接続を保ったまま歩いて離れると <code>UNLOCKED</code> から <code>LOCKED</code> へ（約 30 秒後にリンク切断）。走行の前後、シナリオなし (有力、B5): <code>INTERNAL_LOCKED</code> は <code>PARK</code> と同じフレームで <code>UNLOCKED</code> になりました (3 回中 3 回)。単に「ギアが入っている」という意味ではありません。<code>DRIVE</code> に入れてから現れるまで 16.9〜130.4 秒かかり (3 件)、<code>REVERSE</code> と <code>DRIVE</code> を行き来した 44 秒間の区間では現れず、<code>DRIVE</code> のままドアが開く瞬間に終わったことも 1 回あります</td></tr>
+<tr><td><code>vehicleLockState</code> (2)</td><td><span class="badge ok">確認済み</span></td><td>接続直後は <code>UNLOCKED</code>、ドアを閉めて着席している間は <code>INTERNAL_LOCKED</code> が繰り返され、降りた後は <code>LOCKED</code>、接続を保ったまま歩いて離れると <code>UNLOCKED</code> から <code>LOCKED</code> へ（6 件でロックから 11.7〜27.4 秒後にリンク切断）。走行時の記録では <code>INTERNAL_LOCKED</code> から <code>UNLOCKED</code> への変化と <code>PARK</code> が同じフレームに現れました (6 件中 6 件、有力、B5)。単に「ギアが入っている」という意味ではありません。<code>DRIVE</code> に入れてから現れるまで 16.9〜130.4 秒かかり (3 件)、<code>REVERSE</code> と <code>DRIVE</code> を行き来した 44 秒間の区間では現れず、<code>DRIVE</code> のままドアが開く瞬間に終わったことも 1 回あります</td></tr>
 <tr><td><code>vehicleSleepStatus</code> (3)</td><td><span class="badge ok">確認済み</span></td><td>1 回目と 2 回目: すべての行が <code>AWAKE</code>。3 回目: スリープ中の車両の外側ハンドルを引いたとき、最初の 2 フレームは <code>ASLEEP</code>、約 0.1 秒後に <code>AWAKE</code></td></tr>
 <tr><td><code>userPresence</code> (4)</td><td><span class="badge ok">確認済み</span></td><td>着席中は <code>PRESENT</code>、降りた後は <code>NOT_PRESENT</code>。人がドアを開けて外に立っているときも <code>PRESENT</code>（後席ドアを開けてから約 2.6 秒後、運転席ドアを外から開けてから約 0.1 秒後）、後席ドアを閉めて約 0.2 秒後にまた <code>NOT_PRESENT</code>。つまり <code>PRESENT</code> は「着席」を意味しません</td></tr>
 <tr><td><code>gear</code> (7)</td><td><span class="badge ok">確認済み</span></td><td>P/R/N/D を変えるたびにブロードキャストがちょうど 1 つ届き、<code>gear</code> が操作順と一致しました（<code>GEAR_REVERSE</code>、<code>GEAR_NEUTRAL</code>、<code>GEAR_DRIVE</code>、<code>GEAR_PARK</code>、2 回続けて）。操作どおり約 10 秒間隔でした。インフォテインメントのセッションなしで、未登録のキーでも届きます</td></tr>
 <tr><td><code>closureStatuses</code> (1)</td><td>運転席ドア、運転席側の後席ドア、リアトランク、充電ポートで <span class="badge ok">確認済み</span>。助手席ドア、助手席側の後席ドア、フロントトランクで <span class="badge info">有力</span></td><td><strong>いずれかのフィールドが <code>CLOSED</code> でないときだけ存在</strong>し、すべて <code>CLOSED</code> のときはなくなります（フレームサイズは、0 番の値を決してエンコードしない proto3 と一致します）。運転席ドアを室内ハンドル（2 回目）または外側ハンドル（3 回目）で開けると <code>frontDriverDoor = OPEN</code>、閉めるとまた消えます。運転席側の後席ドアを外から開けると <code>rearDriverDoor = OPEN</code>。リアトランクを外から手で開け閉めすると <code>rearTrunk = OPEN</code>、その後なくなります。充電ポート: 開けると <code>chargePort = OPEN</code>（2 回目）、充電器を挿したままドアハンドルを握ってラッチを解除したとき（3 回目）も同じで、プラグを抜いてポートドアが閉まるとまた消えます。充電器を挿してラッチされた状態では <code>CLOSED</code> と読めたため、<code>CLOSED</code> は「ケーブルなし」を意味しません。トランクを室内ボタンで操作したときは<strong>ブロードキャストがまったくありませんでした</strong>。起動中の車両: 最初のフレームでは 4 つのドアと 2 つのトランクが <code>UNKNOWN</code>（値 3）で、<code>frontTrunk</code> は 1 フレーム長く <code>UNKNOWN</code> のままでした。シナリオなし (有力、B5): <code>frontPassengerDoor</code>、<code>rearPassengerDoor</code>、<code>frontTrunk</code> がそれぞれ <code>OPEN</code> と読まれ、後でまたなくなりました。どう開けたかは記録されていません。未検証: カードキー・スマートフォンキー・アプリによるトランク操作</td></tr>
 <tr><td><code>uiDesire</code> (6)</td><td><span class="badge info">スキーマのみ</span></td><td>意味は未確立</td></tr>
 <tr><td><code>detailedClosureStatus</code> (5)</td><td><span class="badge info">スキーマのみ</span></td><td>Cybertruck のトノカバー。Model Y ではデータなし</td></tr>
-<tr><td>フィールド 8（スキーマになし）</td><td><span class="badge warn">不明</span></td><td><code>{1: 1|2, 2: 1|2, 3: 1|2}</code>。以降の記録 (B5) の <code>Status</code> フレーム 176 個すべてにあります。意味は不明。<strong>充電状態ではありません。</strong><code>DRIVE</code>、<code>REVERSE</code>、<code>NEUTRAL</code> のフレーム 75 個すべてで下位 2 は 1 で、このときケーブルは使えないので、2 回目と 3 回目の充電ポートの変化 (B4) では意味を決められません。下位 1 は不規則な間隔で変わり、約 8 秒で 7 回変わったこともあります。下位 1 = 2 のフレーム 111 個のうち 108 個が <code>PRESENT</code> でしたが、下位 1 = 1 のフレーム 17 個も <code>PRESENT</code> だったので、在車状態でも意味を決められません。下位 3 は常に 1 とは限りません。駐車中で人がいないときのフレーム 7 個で 2 になり、8〜16 秒ごとに変わりました。フィールド 8 の変化だけでブロードキャストが届きます (変化 32 回のうち 29 回)。ウインカーやライトとは無関係です</td></tr>
+<tr><td>フィールド 8（スキーマになし）</td><td><span class="badge warn">不明</span></td><td><code>{1: 1|2, 2: 1|2, 3: 1|2}</code>。合算した記録の <code>Status</code> フレーム 202 個すべてにあります (B5)。意味は不明です。<code>DRIVE</code>、<code>REVERSE</code>、<code>NEUTRAL</code> のフレーム 95 個すべてで下位フィールド 2 は 1 でした。2 回目と 3 回目の充電ポートの変化 (B4) では意味を特定できません。2026-11-14 の記録では、ギアが入っている状態のフレーム 20 個のうち 3 個で下位フィールド 1 が 1 でした。スマートフォンは車内にあり、値が 1 に下がった 3 回はそれぞれ 2.2〜6.8 秒続きました。以前の記録では、下位フィールド 1 が 2 のフレーム 111 個のうち 108 個と、値が 1 のフレーム 17 個で <code>PRESENT</code> が見られました。人がいない駐車中のフレーム 7 個で下位フィールド 3 が 2 になり、8〜16 秒ごとに変わりました。以前の記録で値が変化した 32 回のうち 29 回はフィールド 8 だけが変わりました。以前の報告ではライトやウインカーの動作との関連は見つかりませんでした</td></tr>
 </tbody>
 </table>
-<p>以降の記録のフィールド 8 の値 (フレーム 176 個、値の変化 32 回。ギアフィールドのないフレーム 2 個はどの列にも入れていません):</p>
+<p>2026-10-31 と 2026-11-01 の記録に 2026-11-14 の 26 フレームを加えたフィールド 8 の値です（合計 202 個）。ギアフィールドのない 2 個は各列の集計から除いています。</p>
 <table>
 <thead><tr><th><code>{1, 2, 3}</code></th><th><code>DRIVE</code>, <code>REVERSE</code>, <code>NEUTRAL</code></th><th><code>PARK</code>, <code>PRESENT</code></th><th><code>PARK</code>, <code>NOT_PRESENT</code></th></tr></thead>
 <tbody>
-<tr><td>2, 1, 1</td><td>75</td><td>28</td><td>2</td></tr>
-<tr><td>1, 1, 1</td><td>0</td><td>16</td><td>33</td></tr>
-<tr><td>1, 2, 1</td><td>0</td><td>1</td><td>8</td></tr>
-<tr><td>2, 2, 1</td><td>0</td><td>3</td><td>1</td></tr>
+<tr><td>2, 1, 1</td><td>92</td><td>30</td><td>2</td></tr>
+<tr><td>1, 1, 1</td><td>3</td><td>16</td><td>35</td></tr>
+<tr><td>1, 2, 1</td><td>0</td><td>1</td><td>9</td></tr>
+<tr><td>2, 2, 1</td><td>0</td><td>3</td><td>2</td></tr>
 <tr><td>1, 1, 2</td><td>0</td><td>0</td><td>7</td></tr>
 </tbody>
 </table>
+<p>ビルド 27 の走行報告で比較した記録では、別アドレス宛ての本文が空の暗号化 VCSEC 応答 69 個（各 83 B）のうち 15 個が、下位フィールド 1 の変化の前後 4 秒以内に届きました (B3.5)。条件を統制していないこれらの記録では、時間的な関連は有力です。フィールド 8 の意味は引き続き不明です。</p>
 <p>確認した発生契機: ギア変更、ロック変更（着席中の室内ロック、離れるときのロック）、室内ハンドルと外側ハンドルでのドアの開閉（運転席側と運転席側の後席ドア）、外から手でのトランクの開閉、充電ポートの開放・ラッチ解除・閉鎖、充電開始、在車状態の変化、起動、フィールド 8 だけの変化 (有力)。</p>
 <p>頻度: 変化のたびにフレームが届き、変化がなくても繰り返し届きます。</p>
 <ul>
-<li><strong>繰り返し (有力):</strong> 起きていて人がいて何も変わらない車両では、次の <code>Status</code> は前のフレームの 60.0 秒後に届きました。59.9〜60.15 秒の間隔が 47 回です (<code>DRIVE</code> で 44 回、<code>PARK</code> で 3 回)。1 つの接続内で 2 つの <code>Status</code> フレームの間隔がこれより長くなったことはありません (以降の記録の間隔 167 個、B5)。</li>
-<li><strong>待ち時間をやり直すもの (有力):</strong> 変化のあるフレームです。47 個の間隔のうち 6 個はそのフレームから始まりました。<code>Status</code> 以外のフレームではやり直されませんでした (間にフィールド 53、<code>whitelistInfo</code>、<code>commandStatus</code> が届いた間隔 3 個)。</li>
+<li><strong>繰り返し (有力):</strong> 起きていて人がいて何も変わらない車両では、次の <code>Status</code> は前のフレームの 60.0 秒後に届きました。59.9〜60.15 秒の間隔が 54 回ありました (<code>DRIVE</code> で 51 回、<code>PARK</code> で 3 回)。このうち 7 回は 2026-11-14 の記録で観測されました。以前の記録で同一接続内の 167 個の間隔に 60.15 秒を超えたものはありませんでした (B5)。</li>
+<li><strong>待ち時間をやり直すもの (有力):</strong> 変化のあるフレームです。以前の 47 個の繰り返し間隔のうち 6 個と、追加された <code>DRIVE</code> の繰り返し間隔 7 個のうち 2 個がそのフレームから始まりました。<code>Status</code> 以外のフレームではやり直されませんでした (間にフィールド 53、<code>whitelistInfo</code>、<code>commandStatus</code> が届いた間隔 3 個)。</li>
 <li><strong>反例:</strong> 同一フレームの間隔が 55.7 秒だったことが 1 回あり、理由は不明です。</li>
 <li><strong>未測定:</strong> スリープ中の車両と、起きていて人がいない車両。<code>NOT_PRESENT</code> では何かが変わり続けた (間隔 42 個のうち最大 25.3 秒) ため、繰り返しは見えませんでした。</li>
 <li><strong>以前の回:</strong> 1 回目は起きている間 1〜25 秒ごとと報告しました (<code>UNLOCKED</code> は 26 バイト、それ以外は 28 バイト)。そのフレームは残っておらず確認できません。フィールド 8 の変化で説明できるかもしれません。以降の記録では、5〜59 秒の間隔 38 個のうち 37 個が、何かが変わったフレームで終わっています。2 回目は 1 秒以内に複数届くこともありました。3 回目は起動中の 0.5 秒以内に 9 フレーム、その後は変化があるあいだ 0.1〜8 秒に 1 回でした。</li>
@@ -864,6 +873,7 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 <li>iPhone 16 Pro、iOS 27、Model Y（ファームウェアは未記録）。サンプル <code>dev.mirolab.TeslableSampleDevice</code> ビルド 7 と 8、キー <code>SECURE_ENCLAVE</code>。観察にキーの登録は不要です。</li>
 <li>1 回目 2026-10-18（ビルド 7、連続した記録 1 本、71 行）。2 回目 2026-10-24（ビルド 8、未知フィールドの詳細デコード、シナリオごとの記録）。3 回目 2026-10-24（ビルド 8、40 秒・25 行の記録 1 本: スリープ中でロックされた車両、運転席側の後席ドアを外から開ける、ハンドルを握ったまま充電ポートのラッチを解除、充電器のプラグを抜く、後席ドアを閉める、充電ポートのドアを閉める、トランクを外から手で開け閉めする、運転席ドアを外から開け閉めする）。</li>
 <li>以降の記録: Monitor アプリの 6 本の記録、2026-10-31 と 2026-11-01（ビルド 13、14、18）、12 接続、接続時間の合計約 68 分、上記のスマートフォンと車両。シナリオがないので人の動作はフレームからの推定で、これらの結果は有力または不明のままです。</li>
+<li>2026-11-13（駐車）と 2026-11-14（走行）のビルド 27 の記録で、状態クエリ、ロック、リンクの観測を追加しました。フィールド 8 の表には 2026-11-14 の走行報告 (F26) の状態フレーム 26 個を加えています。</li>
 <li>再現手順: サンプルの観察モードをオンにし、シナリオを実行してから、表示ボタン（と「結果全体をコピー」）を押します。詳細とログの書式は <a href="18-lib-troubleshooting.html">18. トラブルシューティング</a> を参照してください。</li>
 </ul>
 

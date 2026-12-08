@@ -10,9 +10,9 @@ Scope: everything the library can read from the vehicle over BLE, in two parts.
   confirmed on a real car. The library delivers the plain VCSEC broadcasts through `Vehicle.events` (`Flow<VehicleEvent>`,
   FR-035, B2); they still never reach a pending request, and the observation log still shows them.
 
-**`getState()` is available** (A8). It is checked with FakeVehicle tests, not yet on a real vehicle (A8.5, #118). Go
-original: VCSEC queries in `05-command-catalog.md` §B and `03-protocol.md` §11–12; `getState` in `05-command-catalog.md`
-§I and `03-protocol.md` §10, §13; transport in `02-ble-transport.md`. Control payloads (lock, trunk, wake, climate,
+**`getState()` is available** (A8). FakeVehicle tests cover it, and iOS observations on one car cover 11 of the 12
+categories (A8.5, #118). Go original: VCSEC queries in `05-command-catalog.md` §B and `03-protocol.md` §11–12;
+`getState` in `05-command-catalog.md` §I and `03-protocol.md` §10, §13; transport in `02-ble-transport.md`. Control payloads (lock, trunk, wake, climate,
 charging, media and the other Infotainment commands) are in `15-lib-commands.md`.
 
 Status labels used in Part B: **Confirmed** = seen on a real vehicle (results note, see Provenance);
@@ -276,8 +276,8 @@ library sends none of them and has no API for them.
 
 ## A8. `getState(category)` (Infotainment)
 
-Available (FR-033, #115, #116). It is checked with FakeVehicle tests; **nothing in this section is confirmed on a real
-vehicle yet** (A8.5).
+Available (FR-033, #115, #116). FakeVehicle tests exercise all 12 categories. See A8.5 for what the iOS sample observed
+on one car and what remains to be checked.
 
 ```kotlin
 suspend fun getState(category: StateCategory, timeout: Duration? = null): VehicleResult<VehicleData>
@@ -514,10 +514,22 @@ which Go `GetState` points to (`state.go:66-67`):
 
 `native_latitude_d`, `geo_latitude_d` and the other double-precision variants are `TESLEMETRY-EXT`: do not use them.
 
-### A8.5 Not confirmed on a real vehicle (#118)
+### A8.5 Real-vehicle observations and open checks (#118)
 
-- The whole of `getState`: so far it has run only against FakeVehicle.
-- Which fields each category really carries, and how often they update.
+The iOS sample received responses for 11 of the 12 categories on one car (firmware unrecorded):
+
+- Driving and parked: `DRIVE`, `MEDIA`, `MEDIA_DETAIL`, `LOCATION`, `TIRE_PRESSURE` and `PARENTAL_CONTROLS`.
+- Parked, one request each: `CHARGE`, `CLIMATE`, `SOFTWARE_UPDATE`, `CHARGE_SCHEDULE` and `PRECONDITIONING_SCHEDULE`.
+- The one `CLOSURES` request did not receive a reply while another client was active. The largest full response frame
+  across these captures was 436 B. The sample's own requests produced no size fault in these captures.
+- The sample checked the fields it maps. `LOCATION` carried `gps_as_of` in the driving capture but omitted it in the
+  parked capture. The four `tpms_last_seen_pressure_time_*` fields in `TIRE_PRESSURE` appeared in the parked capture and
+  were absent while driving. All 22 repeated `LOCATION` requests returned the same field set. No rate limit was observed
+  at the intervals tested, the shortest of which was 0.9 s.
+
+Items that need more evidence:
+
+- Field availability and update frequency across vehicles and firmware.
 - The unit of `speed` and `speed_float`. Do not assume km/h or mph.
 - What `timestamp` marks: the measurement or the reply. Until that is known, the check in A8.3 is the best available.
 - How long a wake takes, and what a sleeping Infotainment does with a request. The tests model no reply. If a real
@@ -791,6 +803,8 @@ Each entry is a dot path from `FromVCSECMessage` to a field the schema does not 
   become real values within about 0.5 s (B3.1). Do not treat those `UNKNOWN` values as a change. The lock state
   reads `UNLOCKED` in them too, and since `UNLOCKED` is never encoded you cannot tell whether the vehicle was still
   locked; confirm with `vehicleStatus()` if it matters.
+- **Walk-away lock (Likely):** the link stayed up for 11.7 to 27.4 s after the `LOCKED` broadcast in six observations
+  (B3.1). Use `connection` to track when the link ends.
 - **`gear = UNKNOWN` on an awake vehicle (Likely):** twice a parked, awake vehicle with a person present sent a 24-byte
   frame with no gear field, and a normal `PARK` frame followed within 0.1 s. Do not treat that `UNKNOWN` as a change.
 - **Subscription:** each collection subscribes when it starts. There is no replay: a broadcast that arrived earlier is
@@ -824,24 +838,29 @@ Same fields as A2. What the real-car observation showed (iPhone, Model Y; 1st ro
 
 | Field | Status | Observed |
 |---|---|---|
-| `vehicleLockState` (2) | Confirmed | `UNLOCKED` right after connect; `INTERNAL_LOCKED` repeated while seated with doors closed; `LOCKED` after getting out; `UNLOCKED` to `LOCKED` when walking away with the connection still up (link lost about 30 s later). Around driving, no scenario given (Likely, B5): `INTERNAL_LOCKED` became `UNLOCKED` in the same frame as `PARK` (3 of 3). It is not simply "in gear": after a shift to `DRIVE` it took 16.9 to 130.4 s to appear (3 cases), it did not appear in one 44 s stretch of `REVERSE` and `DRIVE`, and it ended once in `DRIVE` just as a door opened |
+| `vehicleLockState` (2) | Confirmed | `UNLOCKED` right after connect; `INTERNAL_LOCKED` repeated while seated with doors closed; `LOCKED` after getting out; `UNLOCKED` to `LOCKED` when walking away with the connection still up (link lost 11.7 to 27.4 s after the lock in six observations). In driving captures (Likely, B5), `INTERNAL_LOCKED` became `UNLOCKED` in the same frame as `PARK` (6 of 6). It is not simply "in gear": after a shift to `DRIVE` it took 16.9 to 130.4 s to appear (3 cases), it did not appear in one 44 s stretch of `REVERSE` and `DRIVE`, and it ended once in `DRIVE` just as a door opened |
 | `vehicleSleepStatus` (3) | Confirmed | Rounds 1 and 2: `AWAKE` in all lines. Round 3: the first two frames were `ASLEEP` when the exterior handle of the sleeping vehicle was pulled, then `AWAKE` about 0.1 s later |
 | `userPresence` (4) | Confirmed | `PRESENT` while seated, `NOT_PRESENT` after getting out. Also `PRESENT` while a person stood outside with a door open (about 2.6 s after the rear door opened; about 0.1 s after the driver door opened from outside), `NOT_PRESENT` again about 0.2 s after the rear door closed. So `PRESENT` does not mean "seated" |
 | `gear` (7) | **Confirmed** | Each P/R/N/D change produced exactly one broadcast whose `gear` matched the operation order (`GEAR_REVERSE`, `GEAR_NEUTRAL`, `GEAR_DRIVE`, `GEAR_PARK`, twice in a row), about 10 s apart as operated. Works without an Infotainment session and with an unenrolled key |
 | `closureStatuses` (1) | Confirmed for front driver door, rear driver door, rear trunk and charge port; Likely for front passenger door, rear passenger door and front trunk | **Present only while some field is not `CLOSED`**, absent when all are `CLOSED` (frame sizes match proto3, which never encodes a zero value). Driver door opened with the interior handle (round 2) or the exterior handle (round 3): `frontDriverDoor = OPEN`; absent again after closing. Rear driver door opened from outside: `rearDriverDoor = OPEN`. Rear trunk opened and closed by hand from outside: `rearTrunk = OPEN`, then absent. Charge port: `chargePort = OPEN` when opened (round 2) and when the latch was released by holding a door handle with a charger plugged in (round 3); absent again after unplugging and the port door closing. With the charger plugged in and latched, `chargePort` read `CLOSED`, so `CLOSED` does not mean "no cable". Trunk operated by the interior button: **no broadcast at all**. Waking vehicle: the first frames had `UNKNOWN` (value 3) for the four doors and both trunks; `frontTrunk` stayed `UNKNOWN` for one more frame. With no scenario given (Likely, B5): `frontPassengerDoor`, `rearPassengerDoor` and `frontTrunk` each read `OPEN` and were absent again later; how they were opened was not recorded. Not tested: trunk by key card, phone key or app |
 | `uiDesire` (6) | Schema-only | Meaning not established |
 | `detailedClosureStatus` (5) | Schema-only | Cybertruck tonneau; no data (Model Y) |
-| field 8 (unknown) | Unknown | `{1: 1\|2, 2: 1\|2, 3: 1\|2}`, in all 176 `Status` frames of the later recordings (B5). Meaning unknown. **It is not a charging state:** sub-field 2 was 1 in all 75 frames in `DRIVE`, `REVERSE` or `NEUTRAL`, where no cable can be in use, so the charge port changes of rounds 2 and 3 (B4) do not define it. Sub-field 1 changes at irregular gaps, once 7 times in about 8 s. Of the 111 frames with sub-field 1 = 2, 108 were `PRESENT`, yet 17 frames with sub-field 1 = 1 were `PRESENT` too, so presence does not define it either. Sub-field 3 is not always 1: it was 2 in 7 frames, parked with nobody present, flipping every 8 to 16 s. A change of field 8 alone produces a broadcast (29 of 32 changes). Not related to lights or turn signals |
+| field 8 (unknown) | Unknown | `{1: 1\|2, 2: 1\|2, 3: 1\|2}`, across all 202 `Status` frames in the combined recordings (B5). Meaning unknown. Sub-field 2 was 1 in all 95 frames in `DRIVE`, `REVERSE` or `NEUTRAL`. The charge port changes of rounds 2 and 3 (B4) do not establish its meaning. In the 2026-11-14 captures, three of the 20 in-gear frames had sub-field 1 = 1, during three drops lasting 2.2 to 6.8 s with the phone inside the car. In the earlier recordings, `PRESENT` appeared in 108 of 111 frames with sub-field 1 = 2 and 17 frames with sub-field 1 = 1. Sub-field 3 was 2 in seven parked frames with nobody present, flipping every 8 to 16 s. In those earlier recordings, field 8 alone changed in 29 of 32 value changes. The earlier report found no link with light or turn signal activity |
 
-Field 8 values in the later recordings (176 frames, 32 value changes; the 2 frames with no gear field are in no column):
+Field 8 values in the 2026-10-31 and 2026-11-01 recordings plus 26 frames from 2026-11-14 (202 frames).
+The two frames without a gear field are omitted from the columns.
 
 | `{1, 2, 3}` | `DRIVE`, `REVERSE`, `NEUTRAL` | `PARK`, `PRESENT` | `PARK`, `NOT_PRESENT` |
 |---|---:|---:|---:|
-| 2, 1, 1 | 75 | 28 | 2 |
-| 1, 1, 1 | 0 | 16 | 33 |
-| 1, 2, 1 | 0 | 1 | 8 |
-| 2, 2, 1 | 0 | 3 | 1 |
+| 2, 1, 1 | 92 | 30 | 2 |
+| 1, 1, 1 | 3 | 16 | 35 |
+| 1, 2, 1 | 0 | 1 | 9 |
+| 2, 2, 1 | 0 | 3 | 2 |
 | 1, 1, 2 | 0 | 0 | 7 |
+
+Across the recordings compared in the build 27 driving report, 15 of 69 encrypted, empty-body 83 B VCSEC replies
+to another address arrived within 4 s of a sub-field 1 change (B3.5). The timing association is Likely in these
+uncontrolled captures. The meaning of field 8 remains Unknown.
 
 Triggers seen: gear change, lock change (interior lock while seated, walk-away lock), door open/close via interior and
 exterior handles (front and rear driver doors), trunk open/close by hand from outside, charge port open, latch release
@@ -850,10 +869,10 @@ and close, charging start, user presence change, waking up, a change of field 8 
 Frequency: a frame comes at each change, and it is also repeated with no change.
 
 - **Repeat (Likely):** on an awake vehicle with a person present and nothing changing, the next `Status` came 60.0 s after
-  the previous one: 47 gaps of 59.9 to 60.15 s (44 in `DRIVE`, 3 in `PARK`). No gap between two `Status` frames on one
-  connection was longer (167 gaps, later recordings, B5).
-- **What restarts the wait (Likely):** a frame with a change. 6 of the 47 gaps started at one. Frames other than `Status`
-  did not restart it (3 gaps, with field 53, `whitelistInfo` or `commandStatus` in between).
+  the previous one: 54 gaps of 59.9 to 60.15 s (51 in `DRIVE`, 3 in `PARK`), including seven from 2026-11-14.
+  In the earlier recordings, none of the 167 gaps within a connection exceeded 60.15 s (B5).
+- **What restarts the wait (Likely):** a frame with a change. Six of the 47 earlier repeat gaps started at one, as did two of the seven added
+  `DRIVE` gaps. Frames other than `Status` did not restart it (3 gaps, with field 53, `whitelistInfo` or `commandStatus` in between).
 - **Counterexample:** one gap between identical frames was 55.7 s, unexplained.
 - **Not measured:** a sleeping vehicle, and an awake vehicle with nobody present. With `NOT_PRESENT` something kept changing
   (the largest of 42 gaps was 25.3 s), so no repeat was seen in that state.
@@ -997,6 +1016,8 @@ All 12 connections of the later recordings (B5) split cleanly by how long `conne
 - Later recordings: six recordings of the Monitor app on 2026-10-31 and 2026-11-01 (builds 13, 14 and 18), 12 connections,
   about 68 minutes connected, on the phone and vehicle above. No scenario was given, so what a person did is inferred from
   the frames and these findings stay Likely or Unknown.
+- Build 27 captures on 2026-11-13 (parked) and 2026-11-14 (driving) extend the state query, lock and link observations.
+  The field 8 table adds the 26 status frames from the 2026-11-14 driving report (F26).
 - Reproduce: turn on the sample's observation mode, perform the scenario, then press the "show" button (and "copy whole
   result"). Details and log syntax: `18-lib-troubleshooting.md`.
 

@@ -120,11 +120,12 @@
 </div>
 
 <h2 id="sec-ios-bg">샘플 앱의 iOS 백그라운드 사용</h2>
-<p>라이브러리는 포그라운드 사용을 지원합니다(지원 범위 참고). iOS 샘플의 모니터 앱은 <code>UIBackgroundModes: [bluetooth-central]</code>를 선언하고 Android 샘플과 같은 재연결 루프를 실행합니다. 아직 실제 iPhone에서 확인하지 <strong>않았으므로</strong>, 백그라운드에서의 라이브러리 동작은 확인되지 않은 것으로 보세요.</p>
+<p>라이브러리는 포그라운드 사용을 지원합니다(지원 범위 참고). iOS 샘플의 모니터 앱은 <code>UIBackgroundModes: [bluetooth-central]</code>를 선언하고 Android 샘플과 같은 재연결 루프를 실행합니다. 빌드 27 주행 보고서(2026-11-14, F24 및 F25)는 iPhone 1대와 차량 1대에서 관찰한 내용을 설명합니다.</p>
 <ul>
 <li><code>Info.plist</code>(<code>project.yml</code>을 통해): <code>UIBackgroundModes: [bluetooth-central]</code>. <code>UIFileSharingEnabled</code>와 <code>LSSupportsOpeningDocumentsInPlace</code>는 샘플의 로그 폴더를 위해서만 둡니다.</li>
 <li>앱이 라이브러리 인스턴스 하나를 앱 수명 동안 소유하고, 링크가 끊길 때마다 <code>vehicle.disconnect()</code>를 부른 뒤 새 <code>Vehicle</code>로 다시 연결합니다(2초 대기, 최대 30초까지 두 배씩). 재시도는 라이브러리가 아니라 앱이 할 일입니다.</li>
-<li><strong>확인되지 않음:</strong> 앱이 백그라운드에 있거나 휴대폰이 잠겨 있을 때 iOS가 앱의 스캔과 재연결을 허용하는지 여부(라이브러리는 현재 기기 이름으로 스캔하며, iOS의 백그라운드 스캔에는 보통 서비스 UUID 필터가 필요합니다. 계획 Task 2와 8). 실차 스파이크를 실행하기 전까지 지원하는 백그라운드 경우는 링크가 유지되는 경우뿐입니다. iOS가 앱을 계속 실행해 주는 동안에는 이벤트가 계속 도착합니다.</li>
+<li><strong>기존 링크(유력):</strong> 앱이 백그라운드에 있고 휴대폰이 잠겨 있는 동안 링크가 2분 41초 동안 유지되었습니다. 브로드캐스트는 계속 도착했고 조회 타이머는 간헐적으로 실행됐습니다. 지연된 조회는 BLE 프레임이 도착하는 시점에 시작됐습니다.</li>
+<li><strong>링크 손실 뒤(유력):</strong> 앱이 포그라운드로 돌아오거나 휴대폰 잠금이 해제될 때까지 샘플의 기기 이름 스캔은 진행되지 않았습니다. 한 사례에서는 사용자가 차량 바로 옆에 서 있었다고 했으며, 약 90초 동안 스캔이 멈췄습니다. 백그라운드 재연결은 추가 조사 중입니다(#126).</li>
 <li>키 저장소: 샘플은 <code>KeyAccessibility.AFTER_FIRST_UNLOCK</code>으로 키를 만듭니다. 휴대폰이 잠겨 있어 키 저장소가 <code>KeyStoreError.Locked</code>를 돌려주는 동안 샘플은 기다렸다가 다시 시도하며, 키를 지우지 않습니다.</li>
 </ul>
 
