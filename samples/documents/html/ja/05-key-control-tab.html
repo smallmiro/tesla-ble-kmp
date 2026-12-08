@@ -215,10 +215,10 @@
 <thead><tr><th>カテゴリ</th><th>フィールド</th></tr></thead>
 <tbody>
 <tr><td>空調</td><td><code>is_climate_on</code>、<code>inside_temp_celsius</code>、<code>driver_temp_setting</code>、<code>timestamp</code></td></tr>
-<tr><td>充電</td><td><code>battery_level</code>、<code>charge_limit_soc</code>、<code>charger_power</code>、<code>charge_port_door_open</code>、<code>timestamp</code></td></tr>
+<tr><td>充電</td><td><code>battery_level</code>、<code>charge_limit_soc</code>、<code>charging_state</code>、<code>charger_power</code>、<code>charge_port_door_open</code>、<code>timestamp</code></td></tr>
 </tbody>
 </table>
-<p>読み取りの <code>timestamp</code> がそのカテゴリの前回の読み取りと同じなら、読み取り値の表示はタイムスタンプが変わっていないと伝えるので、新しい測定とは限りません（A8.3）。読み取り値の表示は充電中の目に見えるサインとして <code>charger_power</code> を使い、<code>charge_state.charging_state</code> はまだ表示しません。ライブラリのマニュアルは、その oneof ラッパーの読み方を説明するようになりました（<code>14-lib-reading-state.md</code> A8.6）。サンプルでの表示は今後の作業です。</p>
+<p>読み取りの <code>timestamp</code> がそのカテゴリの前回の読み取りと同じなら、読み取り値の表示はタイムスタンプが変わっていないと伝えるので、新しい測定とは限りません（A8.3）。 <code>charging_state</code> の行には、値が設定されている oneof メンバーの名前が表示されます（<code>14-lib-reading-state.md</code> A8.6）。明示的な <code>Unknown</code> は <code>Unknown</code> と表示されます。ラッパーがない場合や空の場合は <code>—</code> と表示されます。<code>charger_power</code> は別に表示されます。</p>
 
 <h3 id="sec-info-late">接続の変更と遅れた結果</h3>
 <p>読み取り値、未確認の印、タップの結果は、それを生んだ<strong>接続</strong>（<code>Vehicle</code> インスタンス）に属します。接続が変わると（リンク切断、再接続、キーの変更）、読み取り値と印は消えます。接続が変わった<strong>後</strong>に届いた結果は捨てられます。読み取り値も、印も、登録状態や状態カードの更新もありません。結果行が 1 行これを記録し、コマンド名だけを書きます。接続が変わったため結果を捨てたこと、車が実行したかもしれないこと、再接続の後に状態を読むことです。</p>
@@ -280,7 +280,7 @@
 <ol start="21">
 <li>起きている車、登録済みのキー: インフォテインメントのボタン 6 つが有効です。Bluetooth を切ったとき、またはステップ 3 の前は無効です。</li>
 <li><strong>空調オン</strong>: 結果は「成功」で、<strong>空調を読む</strong>が <code>is_climate_on</code> を表示し、車自身の画面と一致します。続けて<strong>空調オフ</strong>を行い、もう一度読みます。</li>
-<li>ケーブルを接続した状態で<strong>充電開始</strong>と<strong>充電停止</strong>: 結果、続いて<strong>充電を読む</strong>（<code>charger_power</code>、<code>battery_level</code>）。車が表示したことを書きます。ケーブルがない場合は、車が返す結果の種類を書きます。</li>
+<li>ケーブルを接続した状態で<strong>充電開始</strong>をタップし、続いて<strong>充電を読む</strong>をタップします。結果を記録し、<code>charging_state</code>、<code>charger_power</code>、<code>battery_level</code> を車の表示と比較します。<strong>充電停止</strong>の後も同じ手順を繰り返します。ケーブルがない場合は、結果の種類を記録します。</li>
 <li>車をスリープさせて<strong>空調オン</strong>をタップします: 「未送信、スリープ中」と出て、起こすことも、セッションもありません（Log タブにインフォテインメントの通信がない）。<strong>スリープ解除</strong>を押し、状態カードが起きていると表示するまで待ってから、もう一度タップします。</li>
 <li><code>Uncertain</code> を起こします（例: タップの直後に通信範囲の端まで歩く）: 行がエラーの種類とともに不確実と伝え、「未確認」の印が表示され、2 つ目のコマンドは送られず、<strong>空調を読む</strong>が成功すると印が消えます。</li>
 <li>コマンドの実行中にリンクを切ります: 遅れた結果は捨てられ（「破棄」の行が 1 行）、読み取り値が消えます。</li>

@@ -1,5 +1,6 @@
 package dev.mirolab.teslable.sample
 
+import com.tesla.generated.carserver.vehicle.ChargeState
 import com.tesla.generated.carserver.vehicle.VehicleData
 import com.tesla.generated.universalmessage.MessageFault_E
 import dev.mirolab.teslable.model.SleepStatus
@@ -300,6 +301,7 @@ data class InfoReading(
                         listOf(
                             field("battery_level", charge?.battery_level),
                             field("charge_limit_soc", charge?.charge_limit_soc),
+                            field("charging_state", chargingStateName(charge?.charging_state)),
                             field("charger_power", charge?.charger_power),
                             field("charge_port_door_open", charge?.charge_port_door_open),
                         ) to charge?.timestamp?.getEpochSecond()
@@ -307,6 +309,21 @@ data class InfoReading(
                 }
             return InfoReading(category, fields, ts, at, sameTimestampAsPrevious = ts != null && previous?.timestampSeconds == ts)
         }
+
+        // A8.6: oneof의 활성 멤버만 표시한다. 명시적인 Unknown과 값 누락은 다르다.
+        private fun chargingStateName(state: ChargeState.ChargingState?): String? =
+            when {
+                state == null -> null
+                state.Unknown != null -> "Unknown"
+                state.Disconnected != null -> "Disconnected"
+                state.NoPower != null -> "NoPower"
+                state.Starting != null -> "Starting"
+                state.Charging != null -> "Charging"
+                state.Complete != null -> "Complete"
+                state.Stopped != null -> "Stopped"
+                state.Calibrating != null -> "Calibrating"
+                else -> null
+            }
 
         private fun field(
             label: String,

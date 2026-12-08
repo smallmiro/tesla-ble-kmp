@@ -222,12 +222,12 @@ Values are shown on screen only (FR-112): the last successful read per category,
 | Category | Fields |
 |---|---|
 | Climate | `is_climate_on`, `inside_temp_celsius`, `driver_temp_setting`, `timestamp` |
-| Charge | `battery_level`, `charge_limit_soc`, `charger_power`, `charge_port_door_open`, `timestamp` |
+| Charge | `battery_level`, `charge_limit_soc`, `charging_state`, `charger_power`, `charge_port_door_open`, `timestamp` |
 
 If the `timestamp` of a read equals the one of the previous read of that category, the readout says "timestamp did not
-change: not necessarily a new measurement" (A8.3). The readout uses `charger_power` as the visible sign of charging and does
-not show `charge_state.charging_state` yet. The library manual now describes how to read that oneof wrapper
-(`14-lib-reading-state.md` A8.6); showing it in the samples is a follow-up.
+change: not necessarily a new measurement" (A8.3). The `charging_state` row shows the name of the active oneof member
+(`14-lib-reading-state.md` A8.6). An explicit `Unknown` displays as `Unknown`. An absent or empty wrapper displays as
+`—`. The readout shows `charger_power` separately.
 
 ### Connection change and late results
 
@@ -324,8 +324,8 @@ SFR-025 (Infotainment climate and charging; everything unconfirmed on a real car
 21. Awake car, enrolled key: the six Infotainment buttons are on; with Bluetooth off, or before step 3, they are off.
 22. **Climate on**: result "succeeded"; **Read climate** shows `is_climate_on`; the car's own screen agrees. **Climate off**
     and read again.
-23. **Charge start** / **Charge stop** with a cable connected: result, then **Read charge** (`charger_power`, `battery_level`);
-    note what the car showed. Without a cable: the result type the car returns.
+23. With a cable connected, tap **Charge start** and then **Read charge**. Record the result and compare `charging_state`,
+    `charger_power` and `battery_level` with the car. Repeat after **Charge stop**. Without a cable, record the result type.
 24. Let the car fall asleep, tap **Climate on**: "not sent, asleep", no wake, no session (Log tab shows no Infotainment
     traffic). Press **Wake up**, wait for the status card to say awake, tap again.
 25. Force an `Uncertain` (for example walk to the edge of range right after the tap): the line says uncertain with the error

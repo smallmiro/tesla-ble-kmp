@@ -1,5 +1,6 @@
 package dev.mirolab.teslable.sample
 
+import com.tesla.generated.carserver.common.Void
 import com.tesla.generated.carserver.vehicle.ChargeState
 import com.tesla.generated.carserver.vehicle.ClimateState
 import com.tesla.generated.carserver.vehicle.VehicleData
@@ -430,11 +431,37 @@ class InfotainmentControlTest {
             listOf(
                 "battery_level" to "0",
                 "charge_limit_soc" to "—",
+                "charging_state" to "—",
                 "charger_power" to "0",
                 "charge_port_door_open" to "false",
             ),
             r.fields.map { it.label to it.value },
         )
+    }
+
+    @Test
+    fun chargeReadoutShowsTheReportedChargingStateEvenAtZeroPower() {
+        val cases =
+            listOf(
+                null to "—",
+                ChargeState.ChargingState() to "—",
+                ChargeState.ChargingState(Unknown = Void()) to "Unknown",
+                ChargeState.ChargingState(Disconnected = Void()) to "Disconnected",
+                ChargeState.ChargingState(NoPower = Void()) to "NoPower",
+                ChargeState.ChargingState(Starting = Void()) to "Starting",
+                ChargeState.ChargingState(Charging = Void()) to "Charging",
+                ChargeState.ChargingState(Complete = Void()) to "Complete",
+                ChargeState.ChargingState(Stopped = Void()) to "Stopped",
+                ChargeState.ChargingState(Calibrating = Void()) to "Calibrating",
+            )
+
+        for ((state, expected) in cases) {
+            val data = VehicleData(charge_state = ChargeState(charging_state = state, charger_power = 0))
+            val reading = InfoReading.of(InfoCategory.CHARGE, data, t0, previous = null)
+            val fields = reading.fields.associate { it.label to it.value }
+            assertEquals(expected, fields["charging_state"])
+            assertEquals("0", fields["charger_power"])
+        }
     }
 
     @Test
