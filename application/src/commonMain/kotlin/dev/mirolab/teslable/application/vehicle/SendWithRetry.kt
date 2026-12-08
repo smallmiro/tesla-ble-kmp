@@ -5,6 +5,7 @@ import com.tesla.generated.universalmessage.Destination
 import com.tesla.generated.universalmessage.Domain
 import com.tesla.generated.universalmessage.RoutableMessage
 import dev.mirolab.teslable.application.dispatcher.Dispatcher
+import dev.mirolab.teslable.application.dispatcher.QueryObservation
 import dev.mirolab.teslable.application.dispatcher.awaitOutcome
 import dev.mirolab.teslable.application.dispatcher.retryWhileRetriable
 import dev.mirolab.teslable.application.dispatcher.valueOr
@@ -66,7 +67,9 @@ public class SendWithRetry(
         payload: ByteArray,
         auth: AuthMethod,
         timeout: Duration,
-    ): VehicleResult<RoutableMessage> = perform(Request(domain, payload.toByteString(), auth, DEFAULT_FLAGS, repeatSafe = true), timeout)
+        observation: QueryObservation? = null,
+    ): VehicleResult<RoutableMessage> =
+        perform(Request(domain, payload.toByteString(), auth, DEFAULT_FLAGS, repeatSafe = true, observation), timeout)
 
     /** 시도마다 같은 요청 내용. [payload]는 첫 시도 전에 한 번 얼린 사본이다. [repeatSafe]는 [query]로 보낸 조회만 true다. */
     private class Request(
@@ -75,6 +78,7 @@ public class SendWithRetry(
         val auth: AuthMethod,
         val flags: Int,
         val repeatSafe: Boolean,
+        val observation: QueryObservation? = null,
     )
 
     private suspend fun perform(
@@ -105,7 +109,10 @@ public class SendWithRetry(
                 protobuf_message_as_bytes = request.payload,
                 flags = request.flags,
             )
-        val pending = dispatcher.send(message, request.auth, timeouts.commandLifetime) { afterSend(true) }.valueOr { return it.toResult() }
+        val pending =
+            dispatcher
+                .send(message, request.auth, timeouts.commandLifetime, request.observation) { afterSend(true) }
+                .valueOr { return it.toResult() }
         afterSend(true) // 넘겨준 요청은 쓰기를 부른 요청이다(알리지 않는 전송 구현에 대비)
         val result = pending.use { sent -> sent.awaitOutcome(request.repeatSafe, dispatcher.log) { reply(sent.receive()) } }
         afterSend(false)

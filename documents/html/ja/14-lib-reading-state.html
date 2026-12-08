@@ -313,6 +313,8 @@
 </tbody>
 </table>
 
+<p>タイムアウト診断付きでカテゴリを取得するには、<code>val report = StateQueries.read(vehicle, StateCategory.DRIVE, StateQueryOptions.create())</code> を使います。設定済みのコマンドタイムアウトが適用され、<code>getState</code> と同じ規則で再試行します。通常の車両データやエラーは <code>report.result</code> から取得します。<code>report.timeoutObservation</code> に値があるのはタイムアウト時だけです。この値は、この呼び出しの各試行に対応する応答をまとめたもので、再試行の待機中に期限に達した場合は、それ以前の試行で受けた応答も含みます。<a href="16-lib-errors.html#sec-query-observation">状態取得のタイムアウト時の応答観測</a>を参照してください。</p>
+
 <h3 id="sec-a-categories">A8.1 カテゴリ</h3>
 <p><code>StateCategory</code> (<code>dev.mirolab.teslable.model</code>) には、Go の 12 個の定数が Go と同じ順序で入っています。12 個の応答メッセージにはすべて <code>timestamp</code> フィールドがあります。フィールドの完全な一覧は <code>vehicle-command</code> の公式 <code>pkg/protocol/protobuf/vehicle.proto</code> にあります。</p>
 <table>

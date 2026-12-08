@@ -313,6 +313,8 @@
 </tbody>
 </table>
 
+<p>To read a category with timeout diagnostics, use <code>val report = StateQueries.read(vehicle, StateCategory.DRIVE, StateQueryOptions.create())</code>. The read uses the configured command timeout and the same retries as <code>getState</code>. Read <code>report.result</code> for the usual vehicle data or error. Only a timeout has a <code>report.timeoutObservation</code>. It summarizes matching replies across this call’s attempts, including earlier attempts if the deadline expires during backoff. See <a href="16-lib-errors.html#sec-query-observation">state query timeout observations</a>.</p>
+
 <h3 id="sec-a-categories">A8.1 Categories</h3>
 <p><code>StateCategory</code> (<code>dev.mirolab.teslable.model</code>) has the 12 Go constants in the Go order. All 12 reply messages have a <code>timestamp</code> field. The full field lists are in the official <code>pkg/protocol/protobuf/vehicle.proto</code> of <code>vehicle-command</code>.</p>
 <table>

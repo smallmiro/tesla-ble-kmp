@@ -162,6 +162,8 @@ for file, owner, receiver in [
     (SDK / "TeslaBle.kt", "TeslaBle", "ble"),
     (SDK / "TeslaBleConfig.kt", "TeslaBleConfig", "TeslaBleConfig"),
     (SDK / "Timeouts.kt", "Timeouts", "Timeouts"),
+    (SDK / "StateQueries.kt", "StateQueries", "StateQueries"),
+    (SDK / "StateQueryReport.kt", "StateQueryOptions", "StateQueryOptions"),
     (SDK / "KeyFormFactors.kt", "platformKeyFormFactor", ""),
     (DOMAIN / "port/VehicleKeyStore.kt", "VehicleKeyStore", "ble.keys"),
     (DOMAIN / "model/Vin.kt", "Vin", "vin"),
@@ -180,6 +182,7 @@ PARAMS = {
         "呼び出し全体の制限時間。null は設定値: コマンド5秒、ハンドシェイク20秒、接続30秒、ペアリング60秒。")),
     "domains": ("setOf(VehicleDomain.VCSEC, VehicleDomain.INFOTAINMENT)", tr("시작할 도메인 집합. ALL은 VCSEC와 INFOTAINMENT.",
         "Domains to establish. ALL contains VCSEC and INFOTAINMENT.", "確立するドメインの集合。ALL は VCSEC と INFOTAINMENT。")),
+    "vehicle": ("vehicle", tr("조회할 연결된 차량.", "Connected vehicle to read.", "状態を取得する接続済みの車両。")),
     "category": ("StateCategory.CHARGE", tr("요청당 하나. 12개 값과 반환 필드는 상태 조회 절 참고.", "One category per request. All 12 values and fields are in Reading state.", "1リクエストに1種類。12種類の値と戻り値は状態取得の章を参照。")),
     "publicKey": ("key.publicKey", tr("65바이트 비압축 P-256 공개키. 0x04 || X(32) || Y(32).", "65-byte uncompressed P-256 public key: 0x04 || X(32) || Y(32).", "65バイトの非圧縮 P-256 公開鍵: 0x04 || X(32) || Y(32)。")),
     "domain": ("VehicleDomain.INFOTAINMENT", tr("VCSEC 또는 INFOTAINMENT. 페어링 완료는 INFOTAINMENT로 확인.", "VCSEC or INFOTAINMENT. Verify enrollment using INFOTAINMENT.", "VCSEC または INFOTAINMENT。登録完了は INFOTAINMENT で確認。")),
@@ -241,6 +244,11 @@ def parameter(param, api=None):
             "변환할 박싱된 Duration?. null이면 -1을 반환.",
             "Boxed Duration? to convert. null returns -1.",
             "変換するボックス化された Duration?。null は -1 を返します。")
+    if typ == "StateQueryOptions":
+        return "StateQueryOptions.create()", tr(
+            "이 조회의 제한 시간. 기본값은 차량에 설정된 명령 제한 시간.",
+            "Options for this read. The default uses the configured command timeout.",
+            "この取得のオプション。既定値は車両に設定されたコマンドのタイムアウト。")
     if name == "schedule":
         cls = typ
         sample = (
@@ -276,7 +284,7 @@ def related(api):
             return "ch12"
         return "ch15"
     return {"VehicleKeyStore": "ch13", "VehicleKey": "ch13", "TeslaBleConfig": "ch17",
-            "Timeouts": "ch17", "VehicleError": "ch16", "TeslaLogger": "ch18",
+            "StateQueries": "ch14", "StateQueryOptions": "ch14", "Timeouts": "ch17", "VehicleError": "ch16", "TeslaLogger": "ch18",
             "SessionCache": "ch17"}.get(api["owner"], "ch12")
 
 
@@ -285,7 +293,7 @@ def call_example(api):
     if "." in name:
         call = "error." + name.split(".")[-1]
     elif name == "create":
-        call = "TeslaBle.create"
+        call = owner + ".create"
     elif name == "parseOrNull":
         call = "Vin.parseOrNull"
     elif name == "requireValidAlias":
@@ -339,6 +347,10 @@ def result_text(api, lang):
             "TeslaBleConfig. Seconds must be positive finite Doubles, otherwise IllegalArgumentException. commandLifetime stays 5 s; uses the platform cache.",
             "TeslaBleConfig。秒は正の有限 Double。それ以外は IllegalArgumentException。commandLifetime は5秒のまま、キャッシュはプラットフォームの既定。"),
     }
+    if ret == "StateQueryReport":
+        return tr("기존 조회 결과와 시간 초과 시 해당 호출의 응답 관찰을 제공한다.",
+                  "The ordinary read result and, on timeout, observations for that call.",
+                  "通常の取得結果と、タイムアウト時はその呼び出しの応答観測を返します。")[lang]
     if name in special:
         return special[name][lang]
     if name in ("disconnect", "close"):
@@ -503,7 +515,7 @@ def outline(file):
 
 
 MODEL_FILES = sorted((DOMAIN / "model").glob("*.kt")) + [
-    SDK / "SessionStatus.kt", SDK / "TeslaBleConfig.kt", SDK / "Vehicle.kt",
+    SDK / "SessionStatus.kt", SDK / "TeslaBleConfig.kt", SDK / "Vehicle.kt", SDK / "StateQueryReport.kt",
     DOMAIN / "port/VehicleKeyStore.kt", DOMAIN / "port/TransportFactory.kt",
     DOMAIN / "port/TeslaLogger.kt", DOMAIN / "cache/CachedSession.kt",
     DOMAIN / "port/EcdhPrivateKey.kt",

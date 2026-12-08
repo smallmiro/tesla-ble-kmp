@@ -176,6 +176,22 @@ internal class DefaultVehicle(
     ): VehicleResult<VehicleData> =
         session.infotainment.getState(category, timeout ?: config.commandTimeout).reconciling(VehicleDomain.INFOTAINMENT)
 
+    @OptIn(InternalTeslableApi::class)
+    internal suspend fun readState(
+        category: StateCategory,
+        options: StateQueryOptions,
+    ): StateQueryReport {
+        val query = session.infotainment.getStateObserved(category, options.timeout ?: config.commandTimeout)
+        val faultCount = query.unverifiedMtuFaultCount
+        val observation =
+            when {
+                faultCount > 0 -> StateQueryTimeoutObservation.UnverifiedFault(StateQueryReportedFault.RESPONSE_MTU_EXCEEDED, faultCount)
+                query.observedResponse -> StateQueryTimeoutObservation.OtherResponseObserved
+                else -> StateQueryTimeoutObservation.NoResponseObserved
+            }
+        return StateQueryReport(query.result.reconciling(VehicleDomain.INFOTAINMENT), observation)
+    }
+
     override suspend fun keySummary(timeout: Duration?): VehicleResult<WhitelistSummary> =
         session.info.keySummary(timeout ?: config.commandTimeout)
 

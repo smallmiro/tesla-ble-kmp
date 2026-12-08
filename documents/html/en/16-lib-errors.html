@@ -146,6 +146,19 @@
 </table>
 <p>Any other error means what the error type table above says. Your interface can tell the two main <code>Uncertain</code> cases apart by error type: a size fault means the car answered, a timeout means nothing came back. Neither is a reason to clear the session.</p>
 
+<h3 id="sec-query-observation">State query timeout observations</h3>
+<p><code>StateQueries.read</code> returns the usual result and an optional <code>timeoutObservation</code>. When the result is a timeout, read the observation to see what reached this call.</p>
+<table>
+<thead><tr><th>Observation</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>NoResponseObserved</code></td><td>The SDK observed no reply matched to an open attempt. The vehicle may still have transmitted.</td></tr>
+<tr><td><code>OtherResponseObserved</code></td><td>A reply matched. This includes ambiguous verification failures and a BUSY reply followed by a timeout during backoff.</td></tr>
+<tr><td><code>UnverifiedFault</code></td><td>A matching reply reported <code>RESPONSE_MTU_EXCEEDED</code> and its authentication tag failed verification. The reported code is untrusted. <code>count</code> includes duplicates across attempts and saturates at <code>Int.MAX_VALUE</code>.</td></tr>
+<tr><td><code>Unavailable</code></td><td>An external <code>Vehicle</code> implementation timed out after the SDK delegated the read once.</td></tr>
+</tbody>
+</table>
+<p>The built-in Android provider can distinguish a tag mismatch. The current iOS provider groups several failures, which contribute to <code>OtherResponseObserved</code>. A pre-send <code>NoSession</code> has a null observation. Use the ordinary result for retries. An unverified size code cannot establish the cause or the negotiated ATT MTU and must not trigger automatic wake, reconnect, key enrollment or session reset. Response compression (FR-107) is pending.</p>
+
 <h3 id="sec-size-limit">Response size limit on <code>getState</code></h3>
 <p>The car sends no data when its reply goes over a size limit. The largest reply seen on real cars is about 453 bytes; this is an observed value, not a specification. <code>getState()</code> returns <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code>, and the app cannot make the reply smaller.</p>
 <p>It is most likely on <code>Drive</code>. A long destination name makes it more frequent, with reports of failures lasting tens of seconds, and of one Model S/X build (<code>2026.27.6.15</code>, South Korea) failing almost always even with no route.</p>

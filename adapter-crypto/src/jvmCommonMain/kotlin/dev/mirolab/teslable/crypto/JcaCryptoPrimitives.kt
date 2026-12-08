@@ -1,9 +1,12 @@
 // Ported from vehicle-command@a4b43c1 internal/authentication/native.go (Apache-2.0) — NativeSession.Encrypt/Decrypt, subkey
 package dev.mirolab.teslable.crypto
 
+import dev.mirolab.teslable.InternalTeslableApi
 import dev.mirolab.teslable.port.AesGcmOutput
 import dev.mirolab.teslable.port.CryptoPrimitives
+import dev.mirolab.teslable.port.GcmTagVerifier
 import dev.mirolab.teslable.port.RandomSource
+import dev.mirolab.teslable.protocol.Session
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.AEADBadTagException
@@ -16,7 +19,10 @@ private const val TAG_BITS = 128
 private const val TAG_BYTES = 16
 
 /** JCA(Java Cryptography Architecture) 기반 [CryptoPrimitives] 구현. JVM/Android 공용. */
-public class JcaCryptoPrimitives : CryptoPrimitives {
+@OptIn(InternalTeslableApi::class)
+public class JcaCryptoPrimitives :
+    CryptoPrimitives,
+    GcmTagVerifier {
     /** `MessageDigest("SHA-1")`. */
     override fun sha1(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-1").digest(data)
 
@@ -55,15 +61,27 @@ public class JcaCryptoPrimitives : CryptoPrimitives {
         ciphertext: ByteArray,
         tag: ByteArray,
         aad: ByteArray,
-    ): ByteArray? =
-        try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
-            cipher.updateAAD(aad)
+    ): ByteArray? = aesGcmDecrypt(key, nonce, ciphertext, tag, aad) {}
+
+    /** Report a verified mismatch only when JCA rejects the tag in the final authentication step. */
+    override fun aesGcmDecrypt(
+        key: ByteArray,
+        nonce: ByteArray,
+        ciphertext: ByteArray,
+        tag: ByteArray,
+        aad: ByteArray,
+        onTagMismatch: () -> Unit,
+    ): ByteArray? {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.updateAAD(aad)
+        return try {
             cipher.doFinal(ciphertext + tag)
         } catch (_: AEADBadTagException) {
+            if (nonce.size == Session.NONCE_SIZE && tag.size == TAG_BYTES) onTagMismatch()
             null
         }
+    }
 
     /** `MessageDigest.isEqual` — JCA가 제공하는 상수 시간 비교. */
     override fun constantTimeEquals(

@@ -8,6 +8,7 @@ import dev.mirolab.teslable.model.PublicKeyBytes
 import dev.mirolab.teslable.port.AesGcmOutput
 import dev.mirolab.teslable.port.CryptoPrimitives
 import dev.mirolab.teslable.port.EcdhPrivateKey
+import dev.mirolab.teslable.port.GcmTagVerifier
 
 /**
  * ECDH 공유 키 K와 그 서브키를 보관하는 세션. K는 메모리에만 있고 [close]에서 0으로 덮는다(D27).
@@ -95,10 +96,22 @@ public class Session private constructor(
         ciphertext: ByteArray,
         tag: ByteArray,
         aad: ByteArray,
+    ): ByteArray? = decrypt(nonce, ciphertext, tag, aad, null)
+
+    @OptIn(InternalTeslableApi::class)
+    internal fun decrypt(
+        nonce: ByteArray,
+        ciphertext: ByteArray,
+        tag: ByteArray,
+        aad: ByteArray,
+        onTagMismatch: (() -> Unit)?,
     ): ByteArray? {
         if (closed) return null
         if (nonce.size != NONCE_SIZE) return null
         if (tag.size != TAG_SIZE) return null
+        if (onTagMismatch != null && crypto is GcmTagVerifier) {
+            return crypto.aesGcmDecrypt(key, nonce, ciphertext, tag, aad, onTagMismatch)
+        }
         return crypto.aesGcmDecrypt(key, nonce, ciphertext, tag, aad)
     }
 

@@ -151,6 +151,8 @@ xcb simulator-test test -destination "$SIM_DESTINATION" CODE_SIGNING_ALLOWED=YES
 grep -E "Executed [0-9]+ tests?, with 0 failures" "$work_tmp/simulator-test.log" >/dev/null ||
   fail "simulator tests did not report 'with 0 failures'"
 executed="$(grep -E "Executed [0-9]+ tests?," "$work_tmp/simulator-test.log" | tail -n 1)"
-# 시험이 조용히 빠지지 않게 개수를 고정한다 (ConsumerSmokeTests: async, Flow, sealed switch, 키 생성)
-printf '%s' "$executed" | grep -Eq "Executed 4 tests," || fail "expected 4 tests, got: $executed"
+# 모든 버전의 공통 스모크 4개. 로컬 XCFramework에는 이 브랜치의 상태 조회 API 시험도 있어야 한다.
+expected_tests=4
+if [ -z "$remote_version" ]; then expected_tests=5; fi
+printf '%s' "$executed" | grep -Eq "Executed ${expected_tests} tests," || fail "expected $expected_tests tests, got: $executed"
 echo "check-consumer-ios: PASS: $executed"

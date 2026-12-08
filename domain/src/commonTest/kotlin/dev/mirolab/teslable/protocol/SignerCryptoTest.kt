@@ -11,6 +11,8 @@ import com.tesla.generated.universalmessage.MessageStatus
 import com.tesla.generated.universalmessage.RoutableMessage
 import dev.mirolab.teslable.InternalTeslableApi
 import dev.mirolab.teslable.model.Vin
+import dev.mirolab.teslable.port.CryptoPrimitives
+import dev.mirolab.teslable.port.GcmTagVerifier
 import dev.mirolab.teslable.testing.FixedRandom
 import dev.mirolab.teslable.testing.TestCrypto
 import dev.mirolab.teslable.testing.TestVerifier
@@ -57,6 +59,7 @@ class SignerCryptoTest {
     private suspend fun pair(
         time: TestTimeSource = TestTimeSource(),
         signerRandom: dev.mirolab.teslable.port.RandomSource = TestCrypto.random,
+        signerCrypto: CryptoPrimitives = crypto,
     ): Pair<TestVerifier, Signer> {
         val verifier =
             TestVerifier.create(
@@ -71,7 +74,16 @@ class SignerCryptoTest {
         val signed = verifier.signedSessionInfo(challenge)
         val signer =
             assertIs<SignerResult.Ok<Signer>>(
-                Signer.createAuthenticated(TestCrypto.clientKey(), vin, challenge, signed.encoded, signed.tag, crypto, signerRandom, time),
+                Signer.createAuthenticated(
+                    TestCrypto.clientKey(),
+                    vin,
+                    challenge,
+                    signed.encoded,
+                    signed.tag,
+                    signerCrypto,
+                    signerRandom,
+                    time,
+                ),
             ).value
         return verifier to signer
     }
@@ -305,6 +317,52 @@ class SignerCryptoTest {
                 MessageFault_E.MESSAGEFAULT_ERROR_BAD_PARAMETER,
                 assertIs<SignerResult.Fault>(signer.decrypt(response, requestHash)).fault,
             )
+        }
+
+    @Test
+    fun observedDecryptionReportsOnlyProviderConfirmedTagMismatch() =
+        runTest {
+            val (verifier, signer) = pair()
+            val hash = arbitraryRequestHash()
+            val encrypted = verifier.encryptResponse(testMessage(), hash, counter = 1u)
+            val gcm = assertNotNull(encrypted.signature_data?.AES_GCM_Response_data)
+            var mismatches = 0
+
+            fun observe(message: RoutableMessage): SignerResult<Signer.DecryptedResponse> = signer.decrypt(message, hash) { mismatches++ }
+
+            assertIs<SignerResult.Ok<*>>(observe(encrypted))
+            assertIs<SignerResult.Fault>(observe(encrypted.copy(signature_data = null)))
+            for (malformed in listOf(gcm.copy(nonce = ByteString.EMPTY), gcm.copy(tag = ByteString.EMPTY))) {
+                assertIs<SignerResult.Fault>(observe(encrypted.copy(signature_data = SignatureData(AES_GCM_Response_data = malformed))))
+            }
+            assertEquals(0, mismatches)
+            assertIs<SignerResult.Fault>(observe(encrypted.copy(flags = encrypted.flags xor 1)))
+            assertEquals(if (crypto is GcmTagVerifier) 1 else 0, mismatches)
+        }
+
+    @Test
+    fun ambiguousLegacyProviderFailureCallsDecryptOnceAndDoesNotReportMismatch() =
+        runTest {
+            var decryptCalls = 0
+            val legacy =
+                object : CryptoPrimitives by crypto {
+                    override fun aesGcmDecrypt(
+                        key: ByteArray,
+                        nonce: ByteArray,
+                        ciphertext: ByteArray,
+                        tag: ByteArray,
+                        aad: ByteArray,
+                    ): ByteArray? {
+                        decryptCalls++
+                        return null
+                    }
+                }
+            val (verifier, signer) = pair(signerCrypto = legacy)
+            val hash = arbitraryRequestHash()
+            val encrypted = verifier.encryptResponse(testMessage(), hash, counter = 1u)
+            val result = signer.decrypt(encrypted, hash) { error("ambiguous failure cannot confirm a tag mismatch") }
+            assertEquals(MessageFault_E.MESSAGEFAULT_ERROR_INVALID_SIGNATURE, assertIs<SignerResult.Fault>(result).fault)
+            assertEquals(1, decryptCalls)
         }
 
     @Test

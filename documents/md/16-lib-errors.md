@@ -267,6 +267,19 @@ Any other error means what the `VehicleError` table above says. The UI tells the
 error type: a size fault means the vehicle answered, a timeout means nothing came back. Neither is a reason to clear the
 session.
 
+## State query timeout observations
+
+`StateQueries.read` returns the ordinary result in `StateQueryReport.result`. Only a timeout carries a `StateQueryTimeoutObservation` in `report.timeoutObservation`. Use the result for retry decisions.
+
+| Observation | Meaning |
+| --- | --- |
+| `NoResponseObserved` | The SDK observed no reply matched to an open attempt of this read. The vehicle may still have transmitted. |
+| `OtherResponseObserved` | A reply matched, including an ambiguous verification failure or a BUSY reply followed by a timeout during backoff. |
+| `UnverifiedFault` | A matching reply reported `StateQueryReportedFault.RESPONSE_MTU_EXCEEDED` and its authentication tag failed verification. The code is untrusted. `count` includes duplicate qualifying frames across attempts and saturates at `Int.MAX_VALUE`. |
+| `Unavailable` | An external `Vehicle` implementation timed out. The SDK delegated the read once and has no dispatcher observations for it. |
+
+The built-in Android provider distinguishes a tag mismatch. The current iOS provider groups several cryptographic failures, so a matched failure there contributes to `OtherResponseObserved`. A pre-send `NoSession` is a non-timeout result and has a null observation. An unverified size report does not establish the cause of a DRIVE gap or the negotiated ATT MTU. It calls for no automatic wake, reconnect, key enrollment or session reset. Experimental response compression (FR-107) is pending.
+
 ## Response size limit on `getState` (FR-033, #116)
 
 The vehicle returns no data when its reply exceeds a size limit. The largest reply seen on real vehicles is about

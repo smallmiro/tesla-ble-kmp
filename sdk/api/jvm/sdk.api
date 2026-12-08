@@ -39,6 +39,63 @@ public final class dev/mirolab/teslable/SessionStatus$Ready : dev/mirolab/teslab
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/mirolab/teslable/StateQueries {
+	public static final field INSTANCE Ldev/mirolab/teslable/StateQueries;
+	public final fun read (Ldev/mirolab/teslable/Vehicle;Ldev/mirolab/teslable/model/StateCategory;Ldev/mirolab/teslable/StateQueryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/mirolab/teslable/StateQueryOptions {
+	public static final field Companion Ldev/mirolab/teslable/StateQueryOptions$Companion;
+	public synthetic fun <init> (Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getTimeout-FghU774 ()Lkotlin/time/Duration;
+}
+
+public final class dev/mirolab/teslable/StateQueryOptions$Companion {
+	public final fun create-BwNAW2A (Lkotlin/time/Duration;)Ldev/mirolab/teslable/StateQueryOptions;
+	public static synthetic fun create-BwNAW2A$default (Ldev/mirolab/teslable/StateQueryOptions$Companion;Lkotlin/time/Duration;ILjava/lang/Object;)Ldev/mirolab/teslable/StateQueryOptions;
+}
+
+public final class dev/mirolab/teslable/StateQueryReport {
+	public final fun getResult ()Ldev/mirolab/teslable/model/VehicleResult;
+	public final fun getTimeoutObservation ()Ldev/mirolab/teslable/StateQueryTimeoutObservation;
+}
+
+public final class dev/mirolab/teslable/StateQueryReportedFault : java/lang/Enum {
+	public static final field RESPONSE_MTU_EXCEEDED Ldev/mirolab/teslable/StateQueryReportedFault;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/mirolab/teslable/StateQueryReportedFault;
+	public static fun values ()[Ldev/mirolab/teslable/StateQueryReportedFault;
+}
+
+public abstract interface class dev/mirolab/teslable/StateQueryTimeoutObservation {
+}
+
+public final class dev/mirolab/teslable/StateQueryTimeoutObservation$NoResponseObserved : dev/mirolab/teslable/StateQueryTimeoutObservation {
+	public static final field INSTANCE Ldev/mirolab/teslable/StateQueryTimeoutObservation$NoResponseObserved;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/mirolab/teslable/StateQueryTimeoutObservation$OtherResponseObserved : dev/mirolab/teslable/StateQueryTimeoutObservation {
+	public static final field INSTANCE Ldev/mirolab/teslable/StateQueryTimeoutObservation$OtherResponseObserved;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/mirolab/teslable/StateQueryTimeoutObservation$Unavailable : dev/mirolab/teslable/StateQueryTimeoutObservation {
+	public static final field INSTANCE Ldev/mirolab/teslable/StateQueryTimeoutObservation$Unavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/mirolab/teslable/StateQueryTimeoutObservation$UnverifiedFault : dev/mirolab/teslable/StateQueryTimeoutObservation {
+	public final fun getCount ()I
+	public final fun getReportedFault ()Ldev/mirolab/teslable/StateQueryReportedFault;
+}
+
 public final class dev/mirolab/teslable/TeslaBle {
 	public static final field Companion Ldev/mirolab/teslable/TeslaBle$Companion;
 	public final fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

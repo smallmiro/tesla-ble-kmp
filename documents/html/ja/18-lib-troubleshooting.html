@@ -247,6 +247,7 @@
 </tbody>
 </table>
 <h3>応答の行</h3>
+<p>状態取得がタイムアウトしたときは、デバッグログが無効でも <code>StateQueries.read</code> から呼び出しごとの観測値を取得できます。<code>auth=gcm-failed</code> のログには複数の失敗原因が含まれます。原因を特定できない検証失敗と未検証のサイズエラーを区別するには、<a href="16-lib-errors.html#sec-query-observation">状態取得のタイムアウト時の応答観測</a>を参照してください。</p>
 <p>ライブラリは受信したフレームごとに、復号の段階の後で <code>[reply:vcsec]</code> または <code>[reply:infotainment]</code> を1行出します。そのため、その段階で捨てた応答にも行があります。行は <code>attempt=N auth=…</code> で終わります。そのフレームが呼び出し側に届かなかったときは、続けて <code>[drop:handler-closed]</code> または <code>[drop:queue-full]</code> の行が出ます。アプリの切断で処理が中断されたフレームには行が残らず、渡されることもないため、行がないことは応答が来なかった証拠にはなりません。</p>
 <table>
 <thead><tr><th>項目</th><th>意味</th></tr></thead>

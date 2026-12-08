@@ -144,6 +144,7 @@ public final class dev/mirolab/teslable/application/infotainment/InfotainmentCom
 	public static synthetic fun flashLights-VtjQ1oo$default (Ldev/mirolab/teslable/application/infotainment/InfotainmentCommands;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun getState-8Mi8wO0 (Ldev/mirolab/teslable/model/StateCategory;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun getState-8Mi8wO0$default (Ldev/mirolab/teslable/application/infotainment/InfotainmentCommands;Ldev/mirolab/teslable/model/StateCategory;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getStateObserved-8Mi8wO0 (Ldev/mirolab/teslable/model/StateCategory;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun honkHorn-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun honkHorn-VtjQ1oo$default (Ldev/mirolab/teslable/application/infotainment/InfotainmentCommands;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun mediaNextFavorite-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -215,6 +216,12 @@ public final class dev/mirolab/teslable/application/infotainment/InfotainmentCom
 public final class dev/mirolab/teslable/application/infotainment/InfotainmentResponses {
 	public static final field INSTANCE Ldev/mirolab/teslable/application/infotainment/InfotainmentResponses;
 	public final fun interpret ([B)Ldev/mirolab/teslable/model/VehicleResult;
+}
+
+public final class dev/mirolab/teslable/application/infotainment/ObservedStateQuery {
+	public final fun getObservedResponse ()Z
+	public final fun getResult ()Ldev/mirolab/teslable/model/VehicleResult;
+	public final fun getUnverifiedMtuFaultCount ()I
 }
 
 public final class dev/mirolab/teslable/application/logging/SafeLogger : dev/mirolab/teslable/port/TeslaLogger {

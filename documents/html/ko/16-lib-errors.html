@@ -146,6 +146,19 @@
 </table>
 <p>그 밖의 오류는 위 오류 타입 표에 적힌 뜻 그대로입니다. 화면에서는 오류 타입으로 두 가지 주요 <code>Uncertain</code> 경우를 구분할 수 있습니다. 크기 오류는 차량이 응답했다는 뜻이고, 타임아웃은 아무것도 오지 않았다는 뜻입니다. 어느 쪽도 세션을 지울 이유가 아닙니다.</p>
 
+<h3 id="sec-query-observation">상태 조회 타임아웃 시 응답 관찰</h3>
+<p><code>StateQueries.read</code>는 기존 조회 결과와 함께 선택적 값인 <code>timeoutObservation</code>을 반환합니다. 타임아웃이 발생하면 이 값으로 해당 호출에 어떤 응답이 도달했는지 확인하세요.</p>
+<table>
+<thead><tr><th>관찰 값</th><th>의미</th></tr></thead>
+<tbody>
+<tr><td><code>NoResponseObserved</code></td><td>SDK가 진행 중인 시도에 대응하는 응답을 관찰하지 못했습니다. 차량이 응답을 전송했을 가능성은 있습니다.</td></tr>
+<tr><td><code>OtherResponseObserved</code></td><td>해당 시도에 대응하는 응답을 관찰했습니다. 검증 실패 원인을 특정할 수 없는 경우와 BUSY 응답 후 재시도 대기 중에 시간이 만료된 경우도 포함합니다.</td></tr>
+<tr><td><code>UnverifiedFault</code></td><td>해당 시도에 대응하는 응답이 <code>RESPONSE_MTU_EXCEEDED</code>를 보고했지만 인증 태그 검증에 실패했습니다. 보고된 코드는 신뢰할 수 없습니다. <code>count</code>는 모든 시도에서 중복 수신까지 세며 <code>Int.MAX_VALUE</code>에서 더 증가하지 않습니다.</td></tr>
+<tr><td><code>Unavailable</code></td><td>SDK가 외부 <code>Vehicle</code> 구현에 조회를 한 번 위임했고, 그 구현에서 타임아웃이 발생했습니다.</td></tr>
+</tbody>
+</table>
+<p>Android 내장 암호 프로바이더는 태그 불일치를 식별할 수 있습니다. 현재 iOS 프로바이더는 여러 실패 원인을 하나로 처리하므로 이러한 응답은 <code>OtherResponseObserved</code>에 포함됩니다. 전송 전 <code>NoSession</code>이 발생하면 관찰 값은 null입니다. 재시도 여부는 기존 조회 결과로 판단하세요. 미검증 크기 오류 코드로는 타임아웃 원인이나 협상된 ATT MTU를 확정할 수 없습니다. 이 코드를 근거로 차량 깨우기, 재연결, 키 등록, 세션 초기화를 자동 실행하지 마세요. 응답 압축(FR-107)은 구현 예정입니다.</p>
+
 <h3 id="sec-size-limit"><code>getState</code> 응답 크기 상한</h3>
 <p>응답이 크기 상한을 넘으면 차량은 데이터를 보내지 않습니다. 실차에서 관측된 최대 응답은 약 453바이트이며, 규격이 아니라 관측값입니다. <code>getState()</code>는 <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code>을 돌려주고, 앱이 응답을 줄일 방법은 없습니다.</p>
 <p><code>Drive</code>에서 가장 잘 일어납니다. 목적지 이름이 길수록 잦아지며, 수십 초간 실패했다는 보고와 Model S/X의 한 빌드(<code>2026.27.6.15</code>, 한국)에서 경로가 없어도 거의 항상 실패한다는 보고가 있습니다.</p>

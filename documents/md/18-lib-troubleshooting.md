@@ -182,6 +182,8 @@ on a real car or not) is in `14-lib-reading-state.md` Part B. The BLE transport 
 
 ### Reply lines
 
+For a timed-out state read, `StateQueries.read` exposes a per-call observation even with debug logging off. The `auth=gcm-failed` log category includes multiple failure causes. Consult the [structured timeout observation](16-lib-errors.md#state-query-timeout-observations) for the distinction between an ambiguous failure and an unverified size fault.
+
 A `[reply:vcsec]` or `[reply:infotainment]` line is written once per received frame, after the decrypt step, so a reply
 that step dropped has its line too. It ends with ` attempt=<N> auth=<value>`. If the frame then does not reach the caller,
 a `[drop:handler-closed]` or `[drop:queue-full]` line follows. A frame whose processing is interrupted by the app

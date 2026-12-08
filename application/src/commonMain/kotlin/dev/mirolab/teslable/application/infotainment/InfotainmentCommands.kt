@@ -13,6 +13,9 @@ import com.tesla.generated.carserver.server.VehicleAction
 import com.tesla.generated.carserver.vehicle.VehicleData
 import com.tesla.generated.universalmessage.Domain
 import com.tesla.generated.universalmessage.RoutableMessage
+import dev.mirolab.teslable.InternalTeslableApi
+import dev.mirolab.teslable.application.dispatcher.QueryObservation
+import dev.mirolab.teslable.application.dispatcher.errorOrNull
 import dev.mirolab.teslable.application.dispatcher.valueOr
 import dev.mirolab.teslable.application.vehicle.SendWithRetry
 import dev.mirolab.teslable.model.CabinOverheatProtectionTemperature
@@ -21,6 +24,7 @@ import dev.mirolab.teslable.model.ClimateKeeperMode
 import dev.mirolab.teslable.model.SeatClimateLevel
 import dev.mirolab.teslable.model.SeatPosition
 import dev.mirolab.teslable.model.StateCategory
+import dev.mirolab.teslable.model.VehicleError
 import dev.mirolab.teslable.model.VehicleResult
 import dev.mirolab.teslable.model.toResult
 import dev.mirolab.teslable.port.AuthMethod
@@ -67,12 +71,32 @@ public class InfotainmentCommands(
     public suspend fun getState(
         category: StateCategory,
         timeout: Duration = send.commandTimeout,
-    ): VehicleResult<VehicleData> =
-        when (val result = interpret(send.query(Domain.DOMAIN_INFOTAINMENT, category.toAction().encode(), AuthMethod.GCM, timeout))) {
+    ): VehicleResult<VehicleData> = readState(category, timeout, null)
+
+    /** Runs the same state query with a bounded call-owned timeout observation (FR-106). */
+    @InternalTeslableApi
+    public suspend fun getStateObserved(
+        category: StateCategory,
+        timeout: Duration,
+    ): ObservedStateQuery {
+        val observation = QueryObservation()
+        val result = readState(category, timeout, observation)
+        val snapshot = observation.snapshot.takeIf { result.errorOrNull() is VehicleError.Timeout }
+        return ObservedStateQuery(result, snapshot?.observed == true, snapshot?.unverifiedMtuFaults ?: 0)
+    }
+
+    private suspend fun readState(
+        category: StateCategory,
+        timeout: Duration,
+        observation: QueryObservation?,
+    ): VehicleResult<VehicleData> {
+        val sent = send.query(Domain.DOMAIN_INFOTAINMENT, category.toAction().encode(), AuthMethod.GCM, timeout, observation)
+        return when (val result = interpret(sent)) {
             is VehicleResult.Success -> VehicleResult.Success(result.value.vehicleData ?: VehicleData())
             is VehicleResult.Failure -> result
             is VehicleResult.Uncertain -> result
         }
+    }
 
     /** 공조 켜기(FR-060). Go `ClimateOn`. */
     public suspend fun climateOn(timeout: Duration = send.commandTimeout): VehicleResult<Unit> =

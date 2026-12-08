@@ -35,6 +35,7 @@ private const val TAG_MESSAGE_STATUS_SIGNED_MESSAGE_FAULT = 2
  * 스레드 안전하지 않다: 인스턴스 하나는 하나의 코루틴에 한정한다(M2 `SessionState`의 Mutex).
  */
 @OptIn(InternalTeslableApi::class)
+@Suppress("TooManyFunctions") // Keep the original decrypt ABI alongside the overload that reports tag mismatches.
 public class Signer
     @Suppress("LongParameterList") // Go Signer/Peer 필드와 1:1 대응
     private constructor(
@@ -204,6 +205,14 @@ public class Signer
         public fun decrypt(
             message: RoutableMessage,
             requestHash: ByteArray,
+        ): SignerResult<DecryptedResponse> = decrypt(message, requestHash, null)
+
+        /** Report a provider-confirmed AES-GCM tag mismatch during this response verification (FR-106). */
+        @InternalTeslableApi
+        public fun decrypt(
+            message: RoutableMessage,
+            requestHash: ByteArray,
+            onTagMismatch: (() -> Unit)?,
         ): SignerResult<DecryptedResponse> {
             checkOpen()
             val gcm =
@@ -226,6 +235,7 @@ public class Signer
                     message.protobuf_message_as_bytes?.toByteArray() ?: ByteArray(0),
                     gcm.tag.toByteArray(),
                     crypto.sha256(meta.serialize()),
+                    onTagMismatch,
                 )
                     ?: return SignerResult.Fault(MessageFault_E.MESSAGEFAULT_ERROR_INVALID_SIGNATURE, "response authentication failed")
             return SignerResult.Ok(

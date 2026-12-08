@@ -217,6 +217,15 @@ report (2026-11-14, F24 and F25) describes what happened on one iPhone and vehic
   `commandLifetime` keeps its default. `TeslaBleConfig.companion.default(logger:)` is unchanged.
 - `timeout: nil` still means "use the config default".
 
+For a read with diagnostics, pass the boxed timeout to the options factory, then pass all arguments to the SKIE entry point.
+
+```swift
+let options = StateQueryOptions.companion.create(timeout: Timeouts.shared.seconds(seconds: 8))
+let report = try await StateQueries.shared.read(vehicle: vehicle, category: .drive, options: options)
+```
+
+Use `timeout: nil` for the vehicle default. Read `report.result` in the usual way. If `report.timeoutObservation` is present, use `onEnum(of:)` to switch on its four cases.
+
 ## Swift: generated types (`getState`)
 
 `getState` returns the Wire generated `VehicleData`, which behaves differently in Swift from the hand-written models.

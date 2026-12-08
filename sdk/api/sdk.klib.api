@@ -6,6 +6,16 @@
 // - Show declarations: true
 
 // Library unique name: <tesla-ble-kmp:sdk>
+final enum class dev.mirolab.teslable/StateQueryReportedFault : kotlin/Enum<dev.mirolab.teslable/StateQueryReportedFault> { // dev.mirolab.teslable/StateQueryReportedFault|null[0]
+    enum entry RESPONSE_MTU_EXCEEDED // dev.mirolab.teslable/StateQueryReportedFault.RESPONSE_MTU_EXCEEDED|null[0]
+
+    final val entries // dev.mirolab.teslable/StateQueryReportedFault.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<dev.mirolab.teslable/StateQueryReportedFault> // dev.mirolab.teslable/StateQueryReportedFault.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): dev.mirolab.teslable/StateQueryReportedFault // dev.mirolab.teslable/StateQueryReportedFault.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<dev.mirolab.teslable/StateQueryReportedFault> // dev.mirolab.teslable/StateQueryReportedFault.values|values#static(){}[0]
+}
+
 abstract interface dev.mirolab.teslable/Vehicle { // dev.mirolab.teslable/Vehicle|null[0]
     abstract val connection // dev.mirolab.teslable/Vehicle.connection|{}connection[0]
         abstract fun <get-connection>(): kotlinx.coroutines.flow/StateFlow<dev.mirolab.teslable.port/TransportState> // dev.mirolab.teslable/Vehicle.connection.<get-connection>|<get-connection>(){}[0]
@@ -122,6 +132,33 @@ sealed interface dev.mirolab.teslable/SessionStatus { // dev.mirolab.teslable/Se
     }
 }
 
+sealed interface dev.mirolab.teslable/StateQueryTimeoutObservation { // dev.mirolab.teslable/StateQueryTimeoutObservation|null[0]
+    final class UnverifiedFault : dev.mirolab.teslable/StateQueryTimeoutObservation { // dev.mirolab.teslable/StateQueryTimeoutObservation.UnverifiedFault|null[0]
+        final val count // dev.mirolab.teslable/StateQueryTimeoutObservation.UnverifiedFault.count|{}count[0]
+            final fun <get-count>(): kotlin/Int // dev.mirolab.teslable/StateQueryTimeoutObservation.UnverifiedFault.count.<get-count>|<get-count>(){}[0]
+        final val reportedFault // dev.mirolab.teslable/StateQueryTimeoutObservation.UnverifiedFault.reportedFault|{}reportedFault[0]
+            final fun <get-reportedFault>(): dev.mirolab.teslable/StateQueryReportedFault // dev.mirolab.teslable/StateQueryTimeoutObservation.UnverifiedFault.reportedFault.<get-reportedFault>|<get-reportedFault>(){}[0]
+    }
+
+    final object NoResponseObserved : dev.mirolab.teslable/StateQueryTimeoutObservation { // dev.mirolab.teslable/StateQueryTimeoutObservation.NoResponseObserved|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // dev.mirolab.teslable/StateQueryTimeoutObservation.NoResponseObserved.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // dev.mirolab.teslable/StateQueryTimeoutObservation.NoResponseObserved.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // dev.mirolab.teslable/StateQueryTimeoutObservation.NoResponseObserved.toString|toString(){}[0]
+    }
+
+    final object OtherResponseObserved : dev.mirolab.teslable/StateQueryTimeoutObservation { // dev.mirolab.teslable/StateQueryTimeoutObservation.OtherResponseObserved|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // dev.mirolab.teslable/StateQueryTimeoutObservation.OtherResponseObserved.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // dev.mirolab.teslable/StateQueryTimeoutObservation.OtherResponseObserved.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // dev.mirolab.teslable/StateQueryTimeoutObservation.OtherResponseObserved.toString|toString(){}[0]
+    }
+
+    final object Unavailable : dev.mirolab.teslable/StateQueryTimeoutObservation { // dev.mirolab.teslable/StateQueryTimeoutObservation.Unavailable|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // dev.mirolab.teslable/StateQueryTimeoutObservation.Unavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // dev.mirolab.teslable/StateQueryTimeoutObservation.Unavailable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // dev.mirolab.teslable/StateQueryTimeoutObservation.Unavailable.toString|toString(){}[0]
+    }
+}
+
 final class dev.mirolab.teslable/DebugLogger : dev.mirolab.teslable.port/TeslaLogger { // dev.mirolab.teslable/DebugLogger|null[0]
     constructor <init>() // dev.mirolab.teslable/DebugLogger.<init>|<init>(){}[0]
 
@@ -130,6 +167,22 @@ final class dev.mirolab.teslable/DebugLogger : dev.mirolab.teslable.port/TeslaLo
 
 final class dev.mirolab.teslable/PlatformContext { // dev.mirolab.teslable/PlatformContext|null[0]
     constructor <init>() // dev.mirolab.teslable/PlatformContext.<init>|<init>(){}[0]
+}
+
+final class dev.mirolab.teslable/StateQueryOptions { // dev.mirolab.teslable/StateQueryOptions|null[0]
+    final val timeout // dev.mirolab.teslable/StateQueryOptions.timeout|{}timeout[0]
+        final fun <get-timeout>(): kotlin.time/Duration? // dev.mirolab.teslable/StateQueryOptions.timeout.<get-timeout>|<get-timeout>(){}[0]
+
+    final object Companion { // dev.mirolab.teslable/StateQueryOptions.Companion|null[0]
+        final fun create(kotlin.time/Duration? = ...): dev.mirolab.teslable/StateQueryOptions // dev.mirolab.teslable/StateQueryOptions.Companion.create|create(kotlin.time.Duration?){}[0]
+    }
+}
+
+final class dev.mirolab.teslable/StateQueryReport { // dev.mirolab.teslable/StateQueryReport|null[0]
+    final val result // dev.mirolab.teslable/StateQueryReport.result|{}result[0]
+        final fun <get-result>(): dev.mirolab.teslable.model/VehicleResult<com.tesla.generated.carserver.vehicle/VehicleData> // dev.mirolab.teslable/StateQueryReport.result.<get-result>|<get-result>(){}[0]
+    final val timeoutObservation // dev.mirolab.teslable/StateQueryReport.timeoutObservation|{}timeoutObservation[0]
+        final fun <get-timeoutObservation>(): dev.mirolab.teslable/StateQueryTimeoutObservation? // dev.mirolab.teslable/StateQueryReport.timeoutObservation.<get-timeoutObservation>|<get-timeoutObservation>(){}[0]
 }
 
 final class dev.mirolab.teslable/TeslaBle { // dev.mirolab.teslable/TeslaBle|null[0]
@@ -179,6 +232,10 @@ final class dev.mirolab.teslable/TeslaBleConfig { // dev.mirolab.teslable/TeslaB
         final fun default(dev.mirolab.teslable.port/TeslaLogger = ...): dev.mirolab.teslable/TeslaBleConfig // dev.mirolab.teslable/TeslaBleConfig.Companion.default|default(dev.mirolab.teslable.port.TeslaLogger){}[0]
         final fun withSeconds(dev.mirolab.teslable.port/TeslaLogger, kotlin/Double, kotlin/Double, kotlin/Double, kotlin/Double): dev.mirolab.teslable/TeslaBleConfig // dev.mirolab.teslable/TeslaBleConfig.Companion.withSeconds|withSeconds(dev.mirolab.teslable.port.TeslaLogger;kotlin.Double;kotlin.Double;kotlin.Double;kotlin.Double){}[0]
     }
+}
+
+final object dev.mirolab.teslable/StateQueries { // dev.mirolab.teslable/StateQueries|null[0]
+    final suspend fun read(dev.mirolab.teslable/Vehicle, dev.mirolab.teslable.model/StateCategory, dev.mirolab.teslable/StateQueryOptions): dev.mirolab.teslable/StateQueryReport // dev.mirolab.teslable/StateQueries.read|read(dev.mirolab.teslable.Vehicle;dev.mirolab.teslable.model.StateCategory;dev.mirolab.teslable.StateQueryOptions){}[0]
 }
 
 final object dev.mirolab.teslable/Timeouts { // dev.mirolab.teslable/Timeouts|null[0]
