@@ -34,7 +34,7 @@ final class DriveProbeTests: XCTestCase {
     func testFirmwareOnlyAcceptsANumericVehicleSoftwareVersion() {
         XCTAssertTrue(DriveProbeFirmware.isValid(""))
         XCTAssertTrue(DriveProbeFirmware.isValid("2026.44.1"))
-        for value in ["2026", "2026..1", "2026.99.1", "2026.44.abc", "12345678901234567", "2026.44.1\n", "더미"] {
+        for value in ["2026", "2026..1", "2026.99.1", "2026.44.abc", String(repeating: "0", count: 17), "2026.44.1\n", "더미"] {
             XCTAssertFalse(DriveProbeFirmware.isValid(value), value)
         }
     }
