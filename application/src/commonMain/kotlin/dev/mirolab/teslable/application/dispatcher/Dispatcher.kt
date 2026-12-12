@@ -689,12 +689,9 @@ public class Dispatcher
             val decryption = decryptIfNeeded(message, handler)
             // 복호화가 버린 응답도 한 줄 남긴다. 복호화 결과가 아니라 받은 그대로의 message로 만든다(FR-112).
             // 위 두 호출 중에 취소되면(stop) 이 응답은 auth를 알 수 없으므로 줄도 전달도 없다
-            val reportedFault = message.signedMessageStatus?.signed_message_fault
-            if (decryption.tagMismatch && reportedFault == MessageFault_E.MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED) {
-                handler.recordQueryReply(unverifiedMtuFault = true)
-            }
+            val deliverable = decryption.forHandler(handler, message)
             observeReply(handler, message, bytes, decryption.auth)
-            val deliverable = decryption.deliverable ?: return
+            if (deliverable == null) return
             // checkForSessionUpdate/decryptIfNeeded가 실행되는 동안
             // 호출자가 이 핸들러를 닫았을 수 있다(둘 다 suspend). deliver() 시도 전에 isClosed를 먼저 검사해도
             // 그 검사와 deliver() 사이에 또 닫힐 수 있으므로, 실패 원인은 deliver()가 실패한 **뒤에** 판단한다
@@ -897,7 +894,18 @@ public class Dispatcher
             val deliverable: RoutableMessage?,
             val auth: ReplyAuth,
             val tagMismatch: Boolean = false,
-        )
+        ) {
+            fun forHandler(
+                handler: PendingRequest,
+                original: RoutableMessage,
+            ): RoutableMessage? {
+                val reportedMtu =
+                    original.signedMessageStatus?.signed_message_fault == MessageFault_E.MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED
+                val failed = tagMismatch || (handler.driveProbe && auth == ReplyAuth.GCM_FAILED)
+                if (reportedMtu && failed) handler.recordQueryReply(unverifiedMtuFault = true)
+                return if (handler.driveProbe && auth != ReplyAuth.GCM_OK) null else deliverable
+            }
+        }
 
         /** Go `decrypt` + `session.decrypt`: 평문이면 그대로, 암호문이면 복호화 후 요청별 윈도우 검사. [Decryption.auth]는 원본에 없는 진단 값이다. */
         private suspend fun decryptIfNeeded(

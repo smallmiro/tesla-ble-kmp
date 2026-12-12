@@ -1,6 +1,7 @@
 package dev.mirolab.teslable
 
 import dev.mirolab.teslable.model.StateCategory
+import kotlin.time.Duration
 
 /** Read-only Infotainment state queries with per-call diagnostics. */
 public object StateQueries {
@@ -18,5 +19,17 @@ public object StateQueries {
             vehicle.readState(category, options)
         } else {
             StateQueryReport(vehicle.getState(category, options.timeout), StateQueryTimeoutObservation.Unavailable)
+        }
+
+    /** Experimental read-only DRIVE measurement. Reuses the open session, returning scalar evidence only. */
+    public suspend fun probeDrive(
+        vehicle: Vehicle,
+        requestCompression: Boolean,
+        timeout: Duration?,
+    ): DriveProbeReport =
+        if (vehicle is DefaultVehicle) {
+            vehicle.probeDrive(requestCompression, timeout)
+        } else {
+            DriveProbeReport("unavailable")
         }
 }

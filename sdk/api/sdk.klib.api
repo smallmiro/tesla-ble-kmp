@@ -165,6 +165,21 @@ final class dev.mirolab.teslable/DebugLogger : dev.mirolab.teslable.port/TeslaLo
     final fun log(dev.mirolab.teslable.port/LogLevel, kotlin/String, kotlin/Function0<kotlin/String>) // dev.mirolab.teslable/DebugLogger.log|log(dev.mirolab.teslable.port.LogLevel;kotlin.String;kotlin.Function0<kotlin.String>){}[0]
 }
 
+final class dev.mirolab.teslable/DriveProbeReport { // dev.mirolab.teslable/DriveProbeReport|null[0]
+    final val decodedBytes // dev.mirolab.teslable/DriveProbeReport.decodedBytes|{}decodedBytes[0]
+        final fun <get-decodedBytes>(): kotlin/Int // dev.mirolab.teslable/DriveProbeReport.decodedBytes.<get-decodedBytes>|<get-decodedBytes>(){}[0]
+    final val outcome // dev.mirolab.teslable/DriveProbeReport.outcome|{}outcome[0]
+        final fun <get-outcome>(): kotlin/String // dev.mirolab.teslable/DriveProbeReport.outcome.<get-outcome>|<get-outcome>(){}[0]
+    final val payloadBytes // dev.mirolab.teslable/DriveProbeReport.payloadBytes|{}payloadBytes[0]
+        final fun <get-payloadBytes>(): kotlin/Int // dev.mirolab.teslable/DriveProbeReport.payloadBytes.<get-payloadBytes>|<get-payloadBytes>(){}[0]
+    final val replyFlags // dev.mirolab.teslable/DriveProbeReport.replyFlags|{}replyFlags[0]
+        final fun <get-replyFlags>(): kotlin/Int // dev.mirolab.teslable/DriveProbeReport.replyFlags.<get-replyFlags>|<get-replyFlags>(){}[0]
+    final val unverifiedMtuFaults // dev.mirolab.teslable/DriveProbeReport.unverifiedMtuFaults|{}unverifiedMtuFaults[0]
+        final fun <get-unverifiedMtuFaults>(): kotlin/Int // dev.mirolab.teslable/DriveProbeReport.unverifiedMtuFaults.<get-unverifiedMtuFaults>|<get-unverifiedMtuFaults>(){}[0]
+    final val wrapper // dev.mirolab.teslable/DriveProbeReport.wrapper|{}wrapper[0]
+        final fun <get-wrapper>(): kotlin/String // dev.mirolab.teslable/DriveProbeReport.wrapper.<get-wrapper>|<get-wrapper>(){}[0]
+}
+
 final class dev.mirolab.teslable/PlatformContext { // dev.mirolab.teslable/PlatformContext|null[0]
     constructor <init>() // dev.mirolab.teslable/PlatformContext.<init>|<init>(){}[0]
 }
@@ -235,6 +250,7 @@ final class dev.mirolab.teslable/TeslaBleConfig { // dev.mirolab.teslable/TeslaB
 }
 
 final object dev.mirolab.teslable/StateQueries { // dev.mirolab.teslable/StateQueries|null[0]
+    final suspend fun probeDrive(dev.mirolab.teslable/Vehicle, kotlin/Boolean, kotlin.time/Duration?): dev.mirolab.teslable/DriveProbeReport // dev.mirolab.teslable/StateQueries.probeDrive|probeDrive(dev.mirolab.teslable.Vehicle;kotlin.Boolean;kotlin.time.Duration?){}[0]
     final suspend fun read(dev.mirolab.teslable/Vehicle, dev.mirolab.teslable.model/StateCategory, dev.mirolab.teslable/StateQueryOptions): dev.mirolab.teslable/StateQueryReport // dev.mirolab.teslable/StateQueries.read|read(dev.mirolab.teslable.Vehicle;dev.mirolab.teslable.model.StateCategory;dev.mirolab.teslable.StateQueryOptions){}[0]
 }
 

@@ -62,6 +62,8 @@ public class FakeVehicle(
         public val fault: MessageFault_E = MessageFault_E.MESSAGEFAULT_ERROR_NONE,
         /** `signedMessageStatus.operation_status`. */
         public val operationStatus: OperationStatus_E = OperationStatus_E.OPERATIONSTATUS_OK,
+        /** Reply flags used both on the wire and in response authentication. */
+        public val flags: Int = 0,
     ) {
         /** `protobuf_message_as_bytes` (사본). */
         public val payload: ByteArray? = payload?.copyOf()
@@ -343,6 +345,7 @@ public class FakeVehicle(
                 initReply(request).copy(
                     protobuf_message_as_bytes = entry.payload?.toByteString(),
                     signedMessageStatus = statusOf(entry),
+                    flags = entry.flags,
                 )
             if (verifier != null && state.attachSessionInfoOnce) {
                 state.attachSessionInfoOnce = false

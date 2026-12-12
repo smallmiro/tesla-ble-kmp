@@ -4,7 +4,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
 /** One observed read across its sequential retries. Receiver replacement retires its open attempt. */
-internal class QueryObservation {
+internal class QueryObservation(
+    val driveProbe: Boolean = false,
+) {
     internal data class State(
         val attempt: Long? = null,
         val observed: Boolean = false,

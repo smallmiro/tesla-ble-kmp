@@ -1451,6 +1451,22 @@ val result = StateQueries.read(vehicle = vehicle, category = StateCategory.CHARG
 
 The ordinary read result and, on timeout, observations for that call.
 
+### StateQueries.probeDrive
+
+```kotlin
+public suspend fun probeDrive( vehicle: Vehicle, requestCompression: Boolean, timeout: Duration?): DriveProbeReport
+```
+
+- `vehicle: Vehicle` (required): Connected vehicle to read.
+- `requestCompression: Boolean` (required): Request compression for this experimental DRIVE read.
+- `timeout: Duration?` (required): Whole-call time limit. null uses the config default: commands 5 s, handshake 20 s, connect 30 s, pairing 60 s.
+
+```kotlin
+val result = StateQueries.probeDrive(vehicle = vehicle, requestCompression = true, timeout = 10.seconds)
+```
+
+Outcome, verified reply flags, lengths, wrapper classification and count of unverified fault observations.
+
 ### StateQueryOptions.create
 
 ```kotlin
@@ -2150,6 +2166,24 @@ reportedFault: StateQueryReportedFault
 count: Int
 result: VehicleResult<VehicleData>
 timeoutObservation: StateQueryTimeoutObservation?
+```
+
+
+
+### DriveProbeReport
+
+
+
+```kotlin
+public class DriveProbeReport
+
+// Properties (including derived properties)
+outcome: String
+wrapper: String
+replyFlags: Int
+payloadBytes: Int
+decodedBytes: Int
+unverifiedMtuFaults: Int
 ```
 
 
@@ -3289,6 +3323,7 @@ and `ja/` in the same PR (AGENTS.md §3 rule 13).
 | Broadcast events `vehicle.events` (`Flow<VehicleEvent>`) and `VehicleStatus.gear` (FR-035, FR-036; issue #91, ahead of M5) | Done (the broadcasts were observed on a real car; the `events` API itself is checked with FakeVehicle tests, real-vehicle check pending) | `14-lib-reading-state.md` B2, `12-lib-getting-started.md` |
 | Key accessibility for a locked iPhone: `KeyAccessibility`, `VehicleKey.accessibility`, `getOrCreate(alias, policy, accessibility)`, `KeyStoreError.Locked` (FR-037, ADR-0014; issue #91). `startSession()` also returns `Locked`, without retrying, when the phone lock blocks a key read earlier, and that cache restore keeps the cache (issue #96) | Done (unit tests with fakes; the Keychain round trip, the Secure Enclave error on a locked iPhone and use on a locked iPhone are checked later on a device) | `13-lib-pairing.md` §Key accessibility, `16-lib-errors.md`, `17-lib-platform-notes.md` §Key storage |
 | Infotainment state query `getState(category)`, 12 categories (FR-033, #115, #116; ahead of the rest of M5) | Done (FakeVehicle tests and iOS observations on one car for 11 of 12 categories; remaining checks: #118) | `14-lib-reading-state.md` A8, `16-lib-errors.md` §`getState` results |
+| Read-only DRIVE compression probe (#177) | Available in the experimental build. Measures authenticated response format and byte counts for alternating DRIVE queries. On-vehicle A/B results pending. | `14-lib-reading-state.md` A8 |
 | State query timeout observations (FR-106, #177) | Available in source on Android and iOS. The built-in Android provider can identify a failed authentication tag. Vehicle validation is pending (#118). | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
 | Connect scan observation `Vehicle.scanObservation` (`ConnectScanObservation`: time to the scan hit, RSSI, open attempt) and the `[connect:scan-hit]` observation log line (FR-038, #134, not part of M5) | Done (fake connector tests and four iOS connections on 2026-11-13 and 2026-11-14; Android device check pending) | `12-lib-getting-started.md` §Connect scan observation, `18-lib-troubleshooting.md` §Observation log (development) |
 | Session cache counter reservation: the cached anti-replay counter is stored before it is used, so the first request after a process ended without `disconnect()` is no longer refused once (FR-017, ADR-0016, issue H17; no API change) | Done (checked with FakeVehicle tests; real-vehicle check pending, analysis scenario N10) | `17-lib-platform-notes.md` §Session cache, `19-lib-architecture.md` §Session cache, `16-lib-errors.md` §Retries and timeouts |
@@ -4338,6 +4373,27 @@ val observation = report.timeoutObservation
 ```
 
 `timeoutObservation` is present only for `VehicleError.Timeout`. It summarizes matching replies across this read's attempts, including an earlier attempt if the deadline expires during backoff. A later success returns the data and a null observation. See [timeout observations](16-lib-errors.md#state-query-timeout-observations) for the four states and provider limits.
+
+**Read-only DRIVE compression probe (experimental build, #177).** On an established Infotainment session, call
+`StateQueries.probeDrive(vehicle, requestCompression, timeout)`. Swift uses
+`try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)`.
+Alternate `false` and `true` on the same connection. Each call authorizes one DRIVE query with flags
+`0x02` or `0x12` and the configured or explicit timeout. An external vehicle implementation returns
+`unavailable` before sending. Caller cancellation propagates.
+
+`DriveProbeReport` exposes scalar metadata only. `replyFlags` and `payloadBytes` describe a GCM-verified,
+replay-checked reply; `decodedBytes` counts the available plain or fully inflated payload. Missing sizes
+and flags are `-1`. `outcome == "drive"` requires a recognizable DRIVE field in exactly one candidate:
+`wrapper` is `car-server-response` or `vehicle-data`. Other wrapper values are `both`, `unknown` and
+`unavailable`. The probe records `ambiguous`, `unknown-wrapper`, `invalid-zlib`, `size-limit`,
+`unexpected-compression`, `authenticated-mtu-fault`, `authenticated-fault`, `timeout-no-response`,
+`timeout-observed`, `timeout-unverified-mtu`, `unavailable` or `error` for other outcomes.
+A compressed reply requires the opt-in, a single RFC 1950 stream with a valid checksum, at most
+1,024 input bytes and 16,384 output bytes. These limits apply to the probe. Each report includes
+`unverifiedMtuFaults`, the count of correlated GCM verification failures that reported fault 25. This
+probe count includes failures whose provider cannot identify a tag mismatch. Firmware support and
+the compressed wrapper await the on-vehicle comparison. Regular `getState` and control requests keep
+their existing flags.
 
 ### A8.1 Categories
 

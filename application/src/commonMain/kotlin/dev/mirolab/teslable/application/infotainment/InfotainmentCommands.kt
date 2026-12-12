@@ -73,6 +73,14 @@ public class InfotainmentCommands(
         timeout: Duration = send.commandTimeout,
     ): VehicleResult<VehicleData> = readState(category, timeout, null)
 
+    /** Runs one read-only DRIVE experiment over the current authenticated session. */
+    @InternalTeslableApi
+    public suspend fun probeDrive(
+        requestCompression: Boolean,
+        timeout: Duration,
+        inflate: (ByteArray, Int) -> ProbeInflation,
+    ): DriveProbeEvidence = send.probeDrive(requestCompression, timeout, inflate)
+
     /** Runs the same state query with a bounded call-owned timeout observation (FR-106). */
     @InternalTeslableApi
     public suspend fun getStateObserved(
