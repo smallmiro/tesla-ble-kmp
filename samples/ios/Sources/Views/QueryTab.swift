@@ -47,20 +47,39 @@ struct QueryTab: View {
 
 private struct DriveCaptureSection: View {
     @ObservedObject var model: DriveCaptureModel
+    @State private var compareCompression = false
 
     var body: some View {
         Section("주행 수집") {
             if !model.isRunning {
+                Picker("수집 종류", selection: $compareCompression) {
+                    Text("속도 수집").tag(false)
+                    Text("압축 비교").tag(true)
+                }
+                .pickerStyle(.segmented)
                 Picker("내비 경로", selection: $model.route) {
                     ForEach(DriveCaptureRoute.allCases) { route in
                         Text(route.title).tag(route)
                     }
                 }
-                Button("시나리오 시작") { model.start() }
-                    .disabled(!model.canStart)
-                    .accessibilityIdentifier("driveCaptureStart")
-                Text("출발 전 시작하고 주차 후 종료하세요. 앱을 앞 화면에 두면 약 10초 간격으로 조회하며 속도값은 이 기기의 로그에 저장됩니다.")
-                    .font(.footnote)
+                if compareCompression {
+                    TextField("차량 펌웨어 (선택, 예: 2026.44.1)", text: $model.firmware)
+                        .keyboardType(.numbersAndPunctuation)
+                    if !DriveProbeFirmware.isValid(model.firmware) {
+                        Text("차량에 표시된 숫자 버전을 입력하거나 비워 두세요.").font(.footnote)
+                    }
+                    Button("DRIVE 압축 비교 시작") { model.startComparison() }
+                        .disabled(!model.canStartComparison)
+                        .accessibilityIdentifier("driveProbeStart")
+                    Text("경로 유무를 선택하고 정차 중 시작하세요. 같은 연결에서 압축 끔·켬을 30쌍 비교합니다. 잠금이나 연결 해제로 끝나며 결과는 Log에 저장됩니다.")
+                        .font(.footnote)
+                } else {
+                    Button("시나리오 시작") { model.start() }
+                        .disabled(!model.canStart)
+                        .accessibilityIdentifier("driveCaptureStart")
+                    Text("출발 전 시작하고 주차 후 종료하세요. 앱을 앞 화면에 두면 약 10초 간격으로 조회하며 속도값은 이 기기의 로그에 저장됩니다.")
+                        .font(.footnote)
+                }
                 if model.draining {
                     Text("이전 조회를 정리하는 중").font(.footnote).foregroundStyle(.secondary)
                 } else if let reason = model.readiness {
@@ -77,9 +96,16 @@ private struct DriveCaptureSection: View {
             case .idle: EmptyView()
             case .running: Label("수집 중", systemImage: "record.circle")
             case .paused(let reason): Label("일시정지: \(reason.title)", systemImage: "pause.circle")
-            case .finished(let reason): Label(reason.title, systemImage: "stop.circle")
+            case .finished(let reason):
+                Label(model.comparison != nil ? "압축 비교 종료 · " + reason.probeEndTitle : reason.title, systemImage: "stop.circle")
             }
-            if model.phase != .idle {
+            if let comparison = model.comparison {
+                ForEach([false, true], id: \.self) { compressed in
+                    let arm = comparison[compressed]
+                    Text("\(compressed ? "압축 켬" : "압축 끔") · 시도 \(arm.attempts) · 성공 \(arm.successes) · 시간 초과 \(arm.timeouts)")
+                        .font(.footnote).monospacedDigit()
+                }
+            } else if model.phase != .idle {
                 Text("조회 시도 \(model.driveAttempts)회 · 결과 \(model.sampleCount)건")
                     .font(.footnote)
                 if let at = model.lastSampleAt {

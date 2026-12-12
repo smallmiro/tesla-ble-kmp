@@ -192,6 +192,102 @@ final class DriveCaptureTests: XCTestCase {
         XCTAssertEqual(object["referenceMph"] as? Double, 36)
     }
 
+    func testProbeAlternatesSeriallyAndStopsBeforeAReplacementLinkCanBeUsed() async {
+        let model = makeModel()
+        let first = backend.link
+        model.route = .active
+        model.firmware = "2026.44.1"
+        model.startComparison()
+        model.startComparison()
+        await waitFor { self.clock.sleeperCount == 1 }
+        XCTAssertEqual(first.probes, [false])
+        XCTAssertFalse(gate.beginOperation())
+        clock.advance(by: 1)
+        await waitFor { self.clock.sleeperCount == 1 }
+        XCTAssertEqual(first.probes, [false, true])
+        XCTAssertEqual(first.calls, [.sleep, .session])
+        backend.link = CaptureLinkStub()
+        model.linkChanged()
+        await waitFor { !model.draining }
+        XCTAssertEqual(model.phase, .finished(.disconnected))
+        XCTAssertTrue(backend.link.probes.isEmpty)
+        XCTAssertEqual(backend.records.compactMap { $0["event"] as? String },
+                       ["start", "sample", "sample", "summary", "summary"])
+        let summaries = backend.records.suffix(2)
+        XCTAssertEqual(summaries.compactMap { $0["requestFlags"] as? Int }, [2, 18])
+        XCTAssertEqual(summaries.compactMap { $0["successes"] as? Int }, [1, 1])
+        XCTAssertTrue(summaries.allSatisfy { $0["longestGapMs"] == nil })
+        XCTAssertTrue(gate.beginOperation())
+        gate.endOperation()
+    }
+
+    func testStoppingDuringProbeKeepsOneUnfinishedAttemptAndDiscardsLateData() async {
+        let model = makeModel()
+        let hold = TestGate()
+        backend.link.holdProbe = hold
+        model.route = .absent
+        model.startComparison()
+        await waitFor { self.backend.link.probes == [false] }
+        clock.advance(by: 2)
+        model.stop()
+        XCTAssertFalse(gate.beginOperation())
+        let off = backend.records.suffix(2).first
+        XCTAssertEqual(off?["attempts"] as? Int, 1)
+        XCTAssertEqual(off?["completed"] as? Int, 0)
+        XCTAssertEqual(off?["noSuccessWindowMs"] as? Int, 2000)
+        hold.release()
+        await waitFor { model.canStart }
+        XCTAssertFalse(backend.records.contains { $0["event"] as? String == "sample" })
+        XCTAssertTrue(gate.beginOperation())
+        gate.endOperation()
+    }
+
+    func testThirtyPairsFinishAutomaticallyAndKeepCompressedAndPlainRepliesInTheirArms() async {
+        let model = makeModel()
+        model.route = .active
+        model.startComparison()
+        for _ in 1..<60 {
+            await waitFor { self.clock.sleeperCount == 1 }
+            clock.advance(by: 1)
+        }
+        await waitFor { model.phase == .finished(.comparisonComplete) }
+        XCTAssertEqual(backend.link.probes, (0..<60).map { !$0.isMultiple(of: 2) })
+        let summaries = backend.records.suffix(2)
+        XCTAssertEqual(summaries.compactMap { $0["successes"] as? Int }, [30, 30])
+        XCTAssertEqual(summaries.compactMap { $0["plainSuccesses"] as? Int }, [30, 15])
+        XCTAssertEqual(summaries.compactMap { $0["compressedSuccesses"] as? Int }, [0, 15])
+        XCTAssertEqual(summaries.compactMap { $0["longestGapMs"] as? Int }, [2000, 2000])
+        XCTAssertEqual(summaries.compactMap { $0["leadingGapMs"] as? Int }, [0, 1000])
+        XCTAssertEqual(summaries.compactMap { $0["trailingGapMs"] as? Int }, [1000, 0])
+        XCTAssertEqual(summaries.compactMap { $0["unverifiedMtuFaults"] as? Int }, [30, 30])
+        XCTAssertTrue(gate.beginOperation())
+        gate.endOperation()
+    }
+
+    func testProbeRecordDropsUnknownTextAndUnavailableSizesBeforeSerialization() throws {
+        let reading = DriveProbeReading(outcome: "private", wrapper: "private")
+        let json = LogLine.driveCapture(ts: "test", record: .init(runID: UUID(), route: .active,
+            event: .probeSample(compressed: true, elapsedMs: 3, durationMs: 2, reading: reading))).toJSON()
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        XCTAssertEqual(Set(fields.keys), ["ts", "kind", "event", "runId", "route", "requestFlags", "elapsedMs",
+                                          "durationMs", "outcome", "wrapper", "unverifiedMtuFaults"])
+        XCTAssertEqual(fields["outcome"] as? String, "error")
+        XCTAssertEqual(fields["wrapper"] as? String, "unavailable")
+        XCTAssertEqual(fields["kind"] as? String, "driveProbe")
+        XCTAssertFalse(json.contains("private"))
+    }
+
+    func testAsleepPreflightEndsComparisonWithZeroQueries() async {
+        let model = makeModel()
+        backend.link.sleepStatus = .asleep
+        model.route = .active
+        model.startComparison()
+        await waitFor { model.phase == .finished(.asleep) }
+        XCTAssertEqual(backend.link.calls, [.sleep])
+        XCTAssertTrue(backend.link.probes.isEmpty)
+        XCTAssertEqual(backend.records.suffix(2).compactMap { $0["attempts"] as? Int }, [0, 0])
+    }
+
     private func waitFor(_ condition: @MainActor () -> Bool, line: UInt = #line) async {
         let until = ContinuousClock.now + .seconds(3)
         while !condition(), ContinuousClock.now < until { try? await Task.sleep(for: .milliseconds(2)) }
@@ -250,6 +346,16 @@ private final class CaptureLinkStub: DriveCaptureLink {
     func readDrive() async -> DriveCaptureFetch {
         await append(.drive)
         return .success(.init(speed: 0, speedFloat: 0, odometer: 1000, timestamp: 1_700_000_000))
+    }
+
+    var holdProbe: TestGate?
+    var probes: [Bool] = []
+    func probeDrive(compressed: Bool) async throws -> DriveProbeReading {
+        probes.append(compressed)
+        if let holdProbe { await holdProbe.wait() }
+        let compressedReply = compressed && probes.count.isMultiple(of: 4)
+        return .init(outcome: "drive", wrapper: "car-server-response",
+                     replyFlags: compressedReply ? 8 : 0, unverifiedMtuFaults: 1)
     }
 
     private func append(_ step: Step) async {
