@@ -32,6 +32,18 @@ The iOS library ships as a static `Teslable.xcframework` in a zip attached to a 
 GitHub Release are made after it is merged. Run both phases on the same Mac: the zip whose checksum is in `Package.swift`
 exists only there, in `build/release/v<version>/`.
 
+### Field-validation beta
+
+For a read-only experiment, use a numbered prerelease such as `1.1.0-beta.1`. Run the local gate and push the reviewed source branch, then run these commands in its clean worktree on the same Mac.
+
+```sh
+tools/release/prepare.sh 1.1.0-beta.1 --from improve/177-route-evidence
+git push origin release/v1.1.0-beta.1
+tools/release/publish.sh 1.1.0-beta.1
+```
+
+Preparation builds the Release XCFramework and creates the manifest commit on the versioned branch. Publication checks the remote release branch, its source parent and the binary checksum. It publishes a GitHub prerelease with Latest disabled. The remote consumer resolves the exact version and tagged revision and compiles the probe call. App-specific notes can accompany a beta in `notes/<version>.md`. Keep the beta manifest on the release branch.
+
 ### 1. Prepare (branch and pull request)
 
 ```bash

@@ -32,8 +32,13 @@ archive_dir() { printf '%s/v%s' "$RELEASE_DIR" "$1"; }
 
 release_url() { printf '%s/releases/download/v%s/%s' "$REPO_URL" "$1" "$ZIP_NAME"; }
 
+is_beta_version() {
+  local base="${1%-beta.*}" number="${1##*-beta.}"
+  [[ "$base" =~ $VERSION_RE && "$number" =~ ^[1-9][0-9]*$ && "$1" = "$base-beta.$number" ]]
+}
+
 check_version() {
-  [[ "$1" =~ $VERSION_RE ]] || die "version must be X.Y.Z (SemVer numbers, no leading v or zeros): got '$1'"
+  [[ "$1" =~ $VERSION_RE ]] || is_beta_version "$1" || die "version must be X.Y.Z or X.Y.Z-beta.N (SemVer numbers, no leading v or zeros): got '$1'"
 }
 
 is_checksum() { # 소문자 16진수 64자 (SwiftPM 체크섬)
@@ -70,6 +75,14 @@ fetch_origin() {
   git rev-parse -q --verify 'refs/remotes/origin/main^{commit}' > /dev/null || die "origin/main not found after git fetch origin"
 }
 
+# Beta preparation pins the reviewed source branch. Publication pins its manifest branch.
+check_remote_branch_head() {
+  local branch="$1" expected
+  git check-ref-format "refs/heads/$branch" || die "invalid source branch"
+  expected="$(git rev-parse -q --verify "refs/remotes/origin/$branch^{commit}")" || die "origin/$branch is missing"
+  [ "$(git rev-parse HEAD)" = "$expected" ] || die "HEAD is not origin/$branch"
+}
+
 # $1 = (선택) 원격 태그가 가리키는 커밋. HEAD 가 그 커밋이고 origin/main 에 들어 있으면 받아들인다 (publish.sh 재시도: 태그를
 # 올린 뒤 main 이 앞으로 갔을 때 그 커밋으로 돌아가 마무리한다).
 check_head_is_origin_main() {
@@ -87,7 +100,7 @@ check_head_is_origin_main() {
 # 원격 태그 $1 이 가리키는 커밋 (없으면 빈 줄). 주석 태그는 ^{} 줄이 커밋이다. 실패하면 메시지를 내고 1 (호출: x="$(...)" || exit 1).
 remote_tag_commit() {
   local out sha ref peeled="" plain=""
-  out="$(git ls-remote --tags origin "refs/tags/$1" "refs/tags/$1^{}")" || die "git ls-remote origin failed"
+  out="$(git ls-remote --tags "${2:-origin}" "refs/tags/$1" "refs/tags/$1^{}")" || die "git ls-remote origin failed"
   while IFS=$'\t' read -r sha ref; do
     case "$ref" in
       "refs/tags/$1^{}") peeled="$sha" ;;

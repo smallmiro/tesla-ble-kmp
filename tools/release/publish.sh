@@ -30,6 +30,8 @@ if [ $# -ne 1 ]; then
 fi
 version="$1"
 check_version "$version"
+beta=0
+if is_beta_version "$version"; then beta=1; fi
 tag="v$version"
 url="$(release_url "$version")"
 archive="$(archive_dir "$version")"
@@ -86,6 +88,31 @@ check_tag_still_at_head() {
 }
 
 write_release_notes() { # $1 = 파일
+  if [ "$beta" -eq 1 ]; then
+    cat > "$1" <<EOF
+Teslable $version is an iOS development preview.
+
+## Installation
+
+In Xcode select **Exact Version**. In XcodeGen set \`exactVersion: "$version"\`. In SwiftPM use:
+
+\`\`\`swift
+.package(url: "$REPO_URL", exact: "$version")
+\`\`\`
+EOF
+    if [ -f "$ROOT/tools/release/notes/$version.md" ]; then
+      cat "$ROOT/tools/release/notes/$version.md" >> "$1"
+    fi
+    cat >> "$1" <<EOF
+
+## Real-vehicle check pending: #118
+
+See [the vehicle validation checklist]($REPO_URL/issues/118) for outstanding checks.
+
+SwiftPM SHA-256: \`$checksum\`.
+EOF
+    return
+  fi
   sed -e "s|@VERSION@|$version|g" -e "s|@TAG@|$tag|g" -e "s|@REPO_URL@|$REPO_URL|g" -e "s|@CHECKSUM@|$checksum|g" > "$1" << 'NOTES'
 Teslable @VERSION@ for iOS: a Swift package (static XCFramework) that talks to Tesla vehicles over Bluetooth LE, with no server.
 
@@ -132,7 +159,13 @@ check_origin
 check_clean_tree
 fetch_origin
 remote_commit="$(remote_tag_commit "$tag")" || exit 1
-check_head_is_origin_main "$remote_commit"
+publish_ref=main
+if [ "$beta" -eq 1 ]; then
+  publish_ref="release/$tag"
+  check_remote_branch_head "$publish_ref"
+else
+  check_head_is_origin_main "$remote_commit"
+fi
 head="$(git rev-parse HEAD)"
 if [ -n "$remote_commit" ] && [ "$remote_commit" != "$head" ]; then
   die "tag $tag already exists on origin at $(short "$remote_commit"), not at HEAD $(short "$head"): a published tag must not move; to finish that release, run publish.sh from its commit (git fetch origin tag $tag && git switch --detach $tag)"
@@ -169,6 +202,10 @@ zip_sum="$(compute_checksum "$kept_zip")" || exit 1
 # 태그는 zip 을 빌드한 소스를 가리켜야 한다. rebase merge 는 커밋을 새로 만들므로 SHA 가 아니라 tree 를 비교한다 (Package.swift 만 빼고).
 source_tree="$(cat "$kept_tree")"
 git cat-file -e "$source_tree^{tree}" 2> /dev/null || die "$kept_tree names tree '$source_tree', which this clone does not have"
+if [ "$beta" -eq 1 ]; then
+  [ -f "$archive/source-commit" ] && [ "$(git rev-parse HEAD^)" = "$(cat "$archive/source-commit")" ] ||
+    die "beta manifest must be the direct child of the prepared source commit"
+fi
 changed="$(git diff --name-only "$source_tree" 'HEAD^{tree}' -- ":(top,exclude)$PACKAGE_FILE")" || die "git diff against the prepared source failed"
 [ -z "$changed" ] ||
   die "the source changed since prepare.sh built the zip, so tag $tag would not mark the source of the binary: delete $archive/, run tools/release/prepare.sh $version again and merge its Package.swift" "$changed"
@@ -186,11 +223,18 @@ else
   printf '%s %s\n' "$head" "$checksum" > "$verified"
   # 게이트가 도는 동안 원격이 바뀌었을 수 있다
   fetch_origin
-  git merge-base --is-ancestor "$head" refs/remotes/origin/main ||
-    die "origin/main no longer contains HEAD $(short "$head") (it changed during tools/ci/verify.sh); nothing was published"
+  git merge-base --is-ancestor "$head" "refs/remotes/origin/$publish_ref" ||
+    die "origin/$publish_ref no longer contains HEAD $(short "$head") (it changed during tools/ci/verify.sh); nothing was published"
   remote_commit="$(remote_tag_commit "$tag")" || exit 1
   [ -z "$remote_commit" ] || [ "$remote_commit" = "$head" ] ||
     die "tag $tag appeared on origin at $(short "$remote_commit") during tools/ci/verify.sh; nothing was published by this run"
+fi
+
+check_clean_tree
+[ "$(git rev-parse HEAD)" = "$head" ] || die "HEAD moved during verification"
+if [ "$beta" -eq 1 ]; then
+  fetch_origin
+  check_remote_branch_head "$publish_ref"
 fi
 
 # ---- 2) 태그 ----
@@ -218,7 +262,9 @@ release_state
 if [ "$REL_EXISTS" -eq 0 ]; then
   write_release_notes "$WORK_TMP/notes.md"
   note "gh release create $tag --draft (it is published only after the uploaded zip is checked)"
-  gh release create "$tag" --repo "$GH_REPO" --draft --verify-tag --title "$version" --notes-file "$WORK_TMP/notes.md" ||
+  set -- --draft --verify-tag
+  if [ "$beta" -eq 1 ]; then set -- "$@" --prerelease --latest=false; fi
+  gh release create "$tag" --repo "$GH_REPO" "$@" --title "$version" --notes-file "$WORK_TMP/notes.md" ||
     die "gh release create $tag failed (see above); run publish.sh again, finished steps are skipped"
   release_state
   [ "$REL_EXISTS" -eq 1 ] || die "gh release create $tag returned, but gh release view does not find the release"
@@ -226,6 +272,9 @@ elif [ "$REL_NOTES_OK" -eq 0 ]; then
   die "release $tag exists, but its notes lack the '## Installation' and '## Real-vehicle check pending: #118' sections, so publish.sh did not make it: fix its notes or delete it, then run again"
 fi
 
+if [ "$beta" -eq 1 ] && [ "$REL_DRAFT" -eq 0 ] && [ "$REL_PRERELEASE" -eq 0 ]; then
+  die "expected a prerelease, found an existing public full release for $tag"
+fi
 if [ "$ASSET_STATE" = none ]; then
   [ "$REL_DRAFT" -eq 1 ] || [ "$REL_IMMUTABLE" -eq 0 ] || broken_asset "release $tag has no $ZIP_NAME"
   note "gh release upload $tag $ZIP_NAME"
@@ -242,15 +291,19 @@ asset_sum="$(compute_checksum "$WORK_TMP/asset/$ZIP_NAME")" || exit 1
 [ "$asset_sum" = "$checksum" ] ||
   broken_asset "asset checksum differs: release $tag has $ZIP_NAME with $asset_sum, Package.swift says $checksum"
 
-if [ "$REL_DRAFT" -eq 1 ] || [ "$REL_PRERELEASE" -eq 1 ]; then
+if [ "$REL_DRAFT" -eq 1 ] || [ "$REL_PRERELEASE" -ne "$beta" ]; then
   check_tag_still_at_head
-  note "gh release edit $tag --draft=false --prerelease=false (publishing it as a full release)"
-  gh release edit "$tag" --repo "$GH_REPO" --draft=false --prerelease=false ||
+  if [ "$beta" -eq 1 ]; then
+    set -- --prerelease=true --latest=false
+  else
+    set -- --prerelease=false
+  fi
+  gh release edit "$tag" --repo "$GH_REPO" --draft=false "$@" ||
     die "gh release edit $tag failed (see above); run publish.sh again"
 fi
 release_state
-[ "$REL_EXISTS" -eq 1 ] && [ "$REL_DRAFT" -eq 0 ] && [ "$REL_PRERELEASE" -eq 0 ] && [ "$ASSET_STATE" = uploaded ] ||
-  die "release $tag is not a full release with $ZIP_NAME (draft=$REL_DRAFT prerelease=$REL_PRERELEASE asset=$ASSET_STATE); run publish.sh again"
+[ "$REL_EXISTS" -eq 1 ] && [ "$REL_DRAFT" -eq 0 ] && [ "$REL_PRERELEASE" -eq "$beta" ] && [ "$ASSET_STATE" = uploaded ] ||
+  die "release $tag has unexpected status (draft=$REL_DRAFT prerelease=$REL_PRERELEASE asset=$ASSET_STATE)"
 
 # ---- 4) 공개 URL ----
 note "downloading $url (the url in Package.swift)"
