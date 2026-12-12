@@ -26,7 +26,7 @@ struct DriveProbeReading: Sendable {
     init(outcome: String, wrapper: String = "unavailable", replyFlags: Int = -1, payloadBytes: Int = -1,
          decodedBytes: Int = -1, unverifiedMtuFaults: Int = 0) {
         let outcomes = ["drive", "ambiguous", "unknown-wrapper", "invalid-zlib", "size-limit", "unexpected-compression",
-                        "authenticated-mtu-fault", "authenticated-fault", "timeout-no-response", "timeout-observed",
+                        "authenticated-mtu-fault", "authenticated-fault", "timeout-before-send", "timeout-no-response", "timeout-observed",
                         "timeout-unverified-mtu", "unavailable", "error"]
         self.outcome = outcomes.contains(outcome) ? outcome : "error"
         self.wrapper = ["car-server-response", "vehicle-data", "both", "unknown"].contains(wrapper) ? wrapper : "unavailable"
@@ -52,6 +52,7 @@ struct DriveProbeArm: Sendable {
     private(set) var plainSuccesses = 0
     private(set) var compressedSuccesses = 0
     private(set) var timeouts = 0
+    private(set) var timeoutsBeforeSend = 0
     private(set) var authenticatedMtuFaults = 0
     private(set) var unverifiedMtuFaults = 0
     private var firstSuccessMs: Int?
@@ -62,6 +63,7 @@ struct DriveProbeArm: Sendable {
         completed += 1
         unverifiedMtuFaults += reading.unverifiedMtuFaults
         if reading.outcome.hasPrefix("timeout-") { timeouts += 1 }
+        if reading.outcome == "timeout-before-send" { timeoutsBeforeSend += 1 }
         if reading.outcome == "authenticated-mtu-fault" { authenticatedMtuFaults += 1 }
         guard reading.outcome == "drive" else { return }
         successes += 1

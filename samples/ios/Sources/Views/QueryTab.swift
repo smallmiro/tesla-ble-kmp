@@ -102,7 +102,7 @@ private struct DriveCaptureSection: View {
             if let comparison = model.comparison {
                 ForEach([false, true], id: \.self) { compressed in
                     let arm = comparison[compressed]
-                    Text("\(compressed ? "압축 켬" : "압축 끔") · 시도 \(arm.attempts) · 성공 \(arm.successes) · 시간 초과 \(arm.timeouts)")
+                    Text("\(compressed ? "압축 켬" : "압축 끔") · 시도 \(arm.attempts) · 성공 \(arm.successes) · 시간 초과 \(arm.timeouts) (전송 전 \(arm.timeoutsBeforeSend))")
                         .font(.footnote).monospacedDigit()
                 }
             } else if model.phase != .idle {

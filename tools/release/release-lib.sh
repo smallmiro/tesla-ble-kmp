@@ -79,7 +79,10 @@ fetch_origin() {
 check_remote_branch_head() {
   local branch="$1" expected
   git check-ref-format "refs/heads/$branch" || die "invalid source branch"
-  expected="$(git rev-parse -q --verify "refs/remotes/origin/$branch^{commit}")" || die "origin/$branch is missing"
+  local entry ref
+  entry="$(git ls-remote --heads origin "refs/heads/$branch")" || die "cannot verify branch origin/$branch"
+  IFS=$'\t' read -r expected ref <<< "$entry"
+  [ -n "$expected" ] && [ "$ref" = "refs/heads/$branch" ] || die "origin/$branch is missing"
   [ "$(git rev-parse HEAD)" = "$expected" ] || die "HEAD is not origin/$branch"
 }
 
