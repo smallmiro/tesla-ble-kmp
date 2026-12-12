@@ -6,7 +6,7 @@
 #     tools/release/check-consumer-ios.sh --remote <version> 게시된 릴리스 검사: build-xcframework.sh를 부르지 않고 build/release/ 를 건드리지 않는다.
 #                                                            소비자를 임시 폴더로 복사해 패키지 의존을 https://github.com/smallmiro/tesla-ble-kmp
 #                                                            exact: <version> 으로 바꿔 빌드한다. 그 버전이 없으면 바로 실패한다.
-#                                                            <version> 은 X.Y.Z 만 받는다 (prepare.sh·publish.sh 와 같은 release-lib.sh 규칙)
+#                                                            <version> 은 X.Y.Z 또는 X.Y.Z-beta.N 형식이다 (prepare.sh·publish.sh 와 같은 release-lib.sh 규칙)
 #   검사 (하나라도 실패하면 exit 1):
 #     1) xcodegen generate
 #     2) xcodebuild build -destination 'generic/platform=iOS'                      기기용 링크 (CryptoKit·Swift 런타임 심볼 누락 확인)
@@ -77,6 +77,10 @@ if [ -n "$remote_version" ]; then
   # LocalTeslable 은 build/release/ 상대 경로를 쓰므로 복사하지 않는다. 생성물과 숨김 폴더도 복사하지 않는다.
   ( cd "$CONSUMER_SRC" && tar -cf - --exclude LocalTeslable --exclude '*.xcodeproj' --exclude '.build' --exclude '.swiftpm' --exclude DerivedData . ) |
     ( cd "$project_dir" && tar -xf - )
+  if is_beta_version "$remote_version"; then
+    mkdir -p "$project_dir/LocalTeslable"
+    cp -R "$CONSUMER_SRC/LocalTeslable/Tests" "$project_dir/LocalTeslable/Tests"
+  fi
   cat > "$project_dir/packages.yml" <<YML
 packages:
   Teslable:
@@ -127,6 +131,19 @@ xcb() { # xcodebuild 를 조용히 돌리고, 실패하면 로그 끝부분을 �
 echo "check-consumer-ios: device build (generic/platform=iOS)"
 xcb device-build build -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 
+if [ -n "$remote_version" ]; then
+  expected_revision="$(remote_tag_commit "$tag" "$REPO_URL")" || exit 1
+  python3 -I - "$project_dir/ConsumerApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$remote_version" "$expected_revision" << 'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as resolved:
+    states = [pin["state"] for pin in json.load(resolved)["pins"] if pin["identity"] == "tesla-ble-kmp"]
+if len(states) != 1 or (states[0].get("version"), states[0].get("revision")) != tuple(sys.argv[2:]):
+    sys.exit("check-consumer-ios: resolved package differs from the requested version or tagged commit")
+PYTHON
+fi
+
 echo "check-consumer-ios: device archive, Release (the app dSYM must carry the Kotlin debug info)"
 # Debug 빌드는 dSYM 을 만들지 않아(DEBUG_INFORMATION_FORMAT=dwarf) 이 검사를 대신하지 못한다. 앱 dSYM 에 Kotlin DWARF 가 없으면
 # 크래시 리포트의 Kotlin 프레임에 파일:줄과 인라인 프레임이 없다 (sdk/build.gradle.kts releaseDebugPrefixMap). Kotlin 오브젝트의
@@ -153,6 +170,6 @@ grep -E "Executed [0-9]+ tests?, with 0 failures" "$work_tmp/simulator-test.log"
 executed="$(grep -E "Executed [0-9]+ tests?," "$work_tmp/simulator-test.log" | tail -n 1)"
 # 모든 버전의 공통 스모크 4개. 로컬 XCFramework에는 이 브랜치의 상태 조회 API 시험도 있어야 한다.
 expected_tests=4
-if [ -z "$remote_version" ]; then expected_tests=5; fi
+if [ -z "$remote_version" ] || is_beta_version "$remote_version"; then expected_tests=5; fi
 printf '%s' "$executed" | grep -Eq "Executed ${expected_tests} tests," || fail "expected $expected_tests tests, got: $executed"
 echo "check-consumer-ios: PASS: $executed"
