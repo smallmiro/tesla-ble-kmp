@@ -34,6 +34,27 @@ sealed interface dev.mirolab.teslable.application.dispatcher/SessionEvent { // d
     }
 }
 
+sealed interface dev.mirolab.teslable.application.infotainment/ProbeInflation { // dev.mirolab.teslable.application.infotainment/ProbeInflation|null[0]
+    final class Complete : dev.mirolab.teslable.application.infotainment/ProbeInflation { // dev.mirolab.teslable.application.infotainment/ProbeInflation.Complete|null[0]
+        constructor <init>(kotlin/ByteArray) // dev.mirolab.teslable.application.infotainment/ProbeInflation.Complete.<init>|<init>(kotlin.ByteArray){}[0]
+
+        final val bytes // dev.mirolab.teslable.application.infotainment/ProbeInflation.Complete.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/ByteArray // dev.mirolab.teslable.application.infotainment/ProbeInflation.Complete.bytes.<get-bytes>|<get-bytes>(){}[0]
+    }
+
+    final object Invalid : dev.mirolab.teslable.application.infotainment/ProbeInflation { // dev.mirolab.teslable.application.infotainment/ProbeInflation.Invalid|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // dev.mirolab.teslable.application.infotainment/ProbeInflation.Invalid.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // dev.mirolab.teslable.application.infotainment/ProbeInflation.Invalid.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // dev.mirolab.teslable.application.infotainment/ProbeInflation.Invalid.toString|toString(){}[0]
+    }
+
+    final object TooLarge : dev.mirolab.teslable.application.infotainment/ProbeInflation { // dev.mirolab.teslable.application.infotainment/ProbeInflation.TooLarge|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // dev.mirolab.teslable.application.infotainment/ProbeInflation.TooLarge.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // dev.mirolab.teslable.application.infotainment/ProbeInflation.TooLarge.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // dev.mirolab.teslable.application.infotainment/ProbeInflation.TooLarge.toString|toString(){}[0]
+    }
+}
+
 final class dev.mirolab.teslable.application.cache/SessionCacheSync { // dev.mirolab.teslable.application.cache/SessionCacheSync|null[0]
     constructor <init>(dev.mirolab.teslable.port/SessionCache, dev.mirolab.teslable.model/Vin, dev.mirolab.teslable.model/KeyId) // dev.mirolab.teslable.application.cache/SessionCacheSync.<init>|<init>(dev.mirolab.teslable.port.SessionCache;dev.mirolab.teslable.model.Vin;dev.mirolab.teslable.model.KeyId){}[0]
 
@@ -132,6 +153,21 @@ final class dev.mirolab.teslable.application.dispatcher/SessionState { // dev.mi
     }
 }
 
+final class dev.mirolab.teslable.application.infotainment/DriveProbeEvidence { // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence|null[0]
+    final val decodedBytes // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.decodedBytes|{}decodedBytes[0]
+        final fun <get-decodedBytes>(): kotlin/Int // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.decodedBytes.<get-decodedBytes>|<get-decodedBytes>(){}[0]
+    final val outcome // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.outcome|{}outcome[0]
+        final fun <get-outcome>(): kotlin/String // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.outcome.<get-outcome>|<get-outcome>(){}[0]
+    final val payloadBytes // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.payloadBytes|{}payloadBytes[0]
+        final fun <get-payloadBytes>(): kotlin/Int // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.payloadBytes.<get-payloadBytes>|<get-payloadBytes>(){}[0]
+    final val replyFlags // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.replyFlags|{}replyFlags[0]
+        final fun <get-replyFlags>(): kotlin/Int // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.replyFlags.<get-replyFlags>|<get-replyFlags>(){}[0]
+    final val unverifiedMtuFaults // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.unverifiedMtuFaults|{}unverifiedMtuFaults[0]
+        final fun <get-unverifiedMtuFaults>(): kotlin/Int // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.unverifiedMtuFaults.<get-unverifiedMtuFaults>|<get-unverifiedMtuFaults>(){}[0]
+    final val wrapper // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.wrapper|{}wrapper[0]
+        final fun <get-wrapper>(): kotlin/String // dev.mirolab.teslable.application.infotainment/DriveProbeEvidence.wrapper.<get-wrapper>|<get-wrapper>(){}[0]
+}
+
 final class dev.mirolab.teslable.application.infotainment/InfotainmentCommands { // dev.mirolab.teslable.application.infotainment/InfotainmentCommands|null[0]
     constructor <init>(dev.mirolab.teslable.application.vehicle/SendWithRetry) // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.<init>|<init>(dev.mirolab.teslable.application.vehicle.SendWithRetry){}[0]
 
@@ -163,6 +199,7 @@ final class dev.mirolab.teslable.application.infotainment/InfotainmentCommands {
     final suspend fun mediaPreviousTrack(kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.mediaPreviousTrack|mediaPreviousTrack(kotlin.time.Duration){}[0]
     final suspend fun openChargePort(kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.openChargePort|openChargePort(kotlin.time.Duration){}[0]
     final suspend fun ping(kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.ping|ping(kotlin.time.Duration){}[0]
+    final suspend fun probeDrive(kotlin/Boolean, kotlin.time/Duration, kotlin/Function2<kotlin/ByteArray, kotlin/Int, dev.mirolab.teslable.application.infotainment/ProbeInflation>): dev.mirolab.teslable.application.infotainment/DriveProbeEvidence // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.probeDrive|probeDrive(kotlin.Boolean;kotlin.time.Duration;kotlin.Function2<kotlin.ByteArray,kotlin.Int,dev.mirolab.teslable.application.infotainment.ProbeInflation>){}[0]
     final suspend fun removeChargeSchedule(kotlin/Long, kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.removeChargeSchedule|removeChargeSchedule(kotlin.Long;kotlin.time.Duration){}[0]
     final suspend fun removePreconditionSchedule(kotlin/Long, kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.removePreconditionSchedule|removePreconditionSchedule(kotlin.Long;kotlin.time.Duration){}[0]
     final suspend fun resetValetPin(kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.resetValetPin|resetValetPin(kotlin.time.Duration){}[0]

@@ -4,12 +4,16 @@ package dev.mirolab.teslable.application.vehicle
 import com.tesla.generated.universalmessage.Destination
 import com.tesla.generated.universalmessage.Domain
 import com.tesla.generated.universalmessage.RoutableMessage
+import dev.mirolab.teslable.InternalTeslableApi
 import dev.mirolab.teslable.application.dispatcher.Dispatcher
 import dev.mirolab.teslable.application.dispatcher.QueryObservation
 import dev.mirolab.teslable.application.dispatcher.awaitOutcome
 import dev.mirolab.teslable.application.dispatcher.retryWhileRetriable
 import dev.mirolab.teslable.application.dispatcher.valueOr
 import dev.mirolab.teslable.application.dispatcher.withAttemptTimeout
+import dev.mirolab.teslable.application.infotainment.DriveProbeEvidence
+import dev.mirolab.teslable.application.infotainment.ProbeInflation
+import dev.mirolab.teslable.application.infotainment.runDriveProbe
 import dev.mirolab.teslable.model.VehicleError
 import dev.mirolab.teslable.model.VehicleResult
 import dev.mirolab.teslable.model.toResult
@@ -70,6 +74,13 @@ public class SendWithRetry(
         observation: QueryObservation? = null,
     ): VehicleResult<RoutableMessage> =
         perform(Request(domain, payload.toByteString(), auth, DEFAULT_FLAGS, repeatSafe = true, observation), timeout)
+
+    @OptIn(InternalTeslableApi::class)
+    internal suspend fun probeDrive(
+        requestCompression: Boolean,
+        timeout: Duration,
+        inflate: (ByteArray, Int) -> ProbeInflation,
+    ): DriveProbeEvidence = runDriveProbe(dispatcher, timeouts.commandLifetime, requestCompression, timeout, inflate)
 
     /** 시도마다 같은 요청 내용. [payload]는 첫 시도 전에 한 번 얼린 사본이다. [repeatSafe]는 [query]로 보낸 조회만 true다. */
     private class Request(

@@ -1343,6 +1343,17 @@ sdk/build/bin/iosSimulatorArm64/debugFramework/Teslable.framework</code></pre></
 <pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">read</span>(vehicle = vehicle, category = <span class="t">StateCategory</span>.<span class="t">CHARGE</span>, options = <span class="t">StateQueryOptions</span>.<span class="f">create</span>())</code></pre>
 <h4>Return value</h4><p><code>StateQueryReport</code></p><p>The ordinary read result and, on timeout, observations for that call.</p>
 <p><a href="#ch14">Feature details and call order</a> · <a href="#models">Returned fields and error handling</a></p></article>
+<article class="api-entry" id="api-StateQueries-probeDrive"><h3><code>StateQueries.probeDrive()</code></h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">suspend</span> <span class="k">fun</span> <span class="f">probeDrive</span>( vehicle: <span class="t">Vehicle</span>, requestCompression: <span class="t">Boolean</span>, timeout: <span class="t">Duration</span>?): <span class="t">DriveProbeReport</span></code></pre>
+<div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Type / default</th><th>Meaning, units and accepted values</th></tr></thead><tbody>
+<tr><td><code>vehicle</code></td><td><code>Vehicle</code><br>required</td><td>Connected vehicle to read.</td></tr>
+<tr><td><code>requestCompression</code></td><td><code>Boolean</code><br>required</td><td>Request compression for this experimental DRIVE read.</td></tr>
+<tr><td><code>timeout</code></td><td><code>Duration?</code><br>required</td><td>Whole-call time limit. null uses the config default: commands 5 s, handshake 20 s, connect 30 s, pairing 60 s.</td></tr>
+</tbody></table></div>
+<h4>Call example</h4>
+<pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">probeDrive</span>(vehicle = vehicle, requestCompression = <span class="n">true</span>, timeout = <span class="n">10</span>.seconds)</code></pre>
+<h4>Return value</h4><p><code>DriveProbeReport</code></p><p>Outcome, verified reply flags, lengths, wrapper classification and count of unverified fault observations.</p>
+<p><a href="#ch14">Feature details and call order</a> · <a href="#models">Returned fields and error handling</a></p></article>
 <article class="api-entry" id="api-StateQueryOptions-create"><h3><code>StateQueryOptions.create()</code></h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">fun</span> <span class="f">create</span>(timeout: <span class="t">Duration</span>? = <span class="n">null</span>): <span class="t">StateQueryOptions</span></code></pre>
 <div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Type / default</th><th>Meaning, units and accepted values</th></tr></thead><tbody>
@@ -1776,6 +1787,16 @@ reportedFault: <span class="t">StateQueryReportedFault</span>
 count: <span class="t">Int</span>
 result: <span class="t">VehicleResult</span>&lt;<span class="t">VehicleData</span>&gt;
 timeoutObservation: <span class="t">StateQueryTimeoutObservation</span>?</code></pre>
+<h3 id="model-DriveProbeReport">DriveProbeReport</h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">class</span> <span class="t">DriveProbeReport</span>
+
+<span class="c">// Properties (including derived properties)</span>
+outcome: <span class="t">String</span>
+wrapper: <span class="t">String</span>
+replyFlags: <span class="t">Int</span>
+payloadBytes: <span class="t">Int</span>
+decodedBytes: <span class="t">Int</span>
+unverifiedMtuFaults: <span class="t">Int</span></code></pre>
 <h3 id="model-VehicleKeyStore">VehicleKeyStore</h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">enum</span> <span class="k">class</span> <span class="t">KeyProtection</span>(
     <span class="k">public</span> <span class="k">val</span> isHardware: <span class="t">Boolean</span>,
@@ -2736,6 +2757,7 @@ message PreconditionSchedule {
 <tr><td>Broadcast events <code>vehicle.events</code> (<code>VehicleEvent</code>) and <code>VehicleStatus.gear</code></td><td>#91 (before M5)</td><td><span class="badge ok">Done</span> the broadcasts were seen on a real car; the <code>events</code> API itself is checked with FakeVehicle tests, real-vehicle check pending</td><td><a href="#ch14-sec-b-library">14</a>, <a href="#ch12-sec-events">12</a></td></tr>
 <tr><td>Key accessibility for a locked iPhone: <code>KeyAccessibility</code>, <code>VehicleKey.accessibility</code>, <code>KeyStoreError.Locked</code>; <code>startSession()</code> also returns <code>Locked</code>, without retrying, when the phone lock blocks a key read earlier, and the saved session is kept (#96)</td><td>#91 (before M5)</td><td><span class="badge ok">Done</span> checked with unit tests and fakes; the Keychain round trip, the Secure Enclave error on a locked iPhone and use on a locked iPhone are checked later on a device</td><td><a href="#ch13-sec-accessibility">13</a>, <a href="#ch16">16</a>, <a href="#ch17-sec-keys">17</a></td></tr>
 <tr><td>Infotainment state query <code>getState(category)</code>, 12 categories</td><td>M5 (ahead of the rest)</td><td><span class="badge ok">Done</span> FakeVehicle tests and iOS observations on one car for 11 of 12 categories; remaining checks: #118</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-getstate">16</a></td></tr>
+<tr><td>Read-only DRIVE compression probe (#177)</td><td>#177</td><td>Available in the experimental build. Alternating DRIVE queries measure authenticated response format and size. On-vehicle A/B results are pending.</td><td><a href="#ch14-sec-drive-probe">14</a></td></tr>
 <tr><td>State query timeout observations (FR-106)</td><td>#177</td><td><span class="badge ok">Available in source</span> Android and iOS. Vehicle validation is pending (#118).</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-query-observation">16</a></td></tr>
 <tr><td>Connect scan observation <code>Vehicle.scanObservation</code> (time to the scan hit, signal strength, open attempt) and the <code>[connect:scan-hit]</code> observation log line (FR-038)</td><td>#134 (not part of M5)</td><td><span class="badge ok">Done</span> fake connector tests and four iOS connections on 2026-11-13 and 2026-11-14; Android device check pending</td><td><a href="#ch12-sec-scan-observation">12</a>, <a href="#ch18-sec-observe">18</a></td></tr>
 <tr><td>Saved session counter reserved before use: after the app ended without <code>disconnect()</code>, the first request of the next launch is no longer refused once (FR-017, ADR-0016; no API change)</td><td>H17 (not part of M5)</td><td><span class="badge ok">Done</span> checked with FakeVehicle tests; real-vehicle check pending</td><td><a href="#ch17-sec-cache">17</a>, <a href="#ch19-sec-cache">19</a>, <a href="#ch16">16</a></td></tr>
@@ -3579,6 +3601,11 @@ vehicle.<span class="f">addKeyRequest</span>(key.publicKey).<span class="f">coll
 </table>
 
 <p>To read a category with timeout diagnostics, use <code>val report = StateQueries.read(vehicle, StateCategory.DRIVE, StateQueryOptions.create())</code>. The read uses the configured command timeout and the same retries as <code>getState</code>. Read <code>report.result</code> for the usual vehicle data or error. Only a timeout has a <code>report.timeoutObservation</code>. It summarizes matching replies across this call’s attempts, including earlier attempts if the deadline expires during backoff. See <a href="#ch16-sec-query-observation">state query timeout observations</a>.</p>
+<h4 id="ch14-sec-drive-probe">Read-only DRIVE compression probe (experimental build)</h4>
+<p>On an established Infotainment session, alternate <code>StateQueries.probeDrive(vehicle, requestCompression, timeout)</code> with compression off and on. Swift calls <code>try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)</code>. Each call authorizes one DRIVE query with flags <code>0x02</code> or <code>0x12</code> and uses the configured or explicit timeout. External vehicle implementations return <code>unavailable</code> before sending. Caller cancellation propagates.</p>
+<p><code>DriveProbeReport</code> contains scalar metadata. After GCM and replay verification, <code>replyFlags</code> and <code>payloadBytes</code> describe the reply. <code>decodedBytes</code> counts the plain or fully inflated payload. Missing sizes and flags are <code>-1</code>. A <code>drive</code> outcome identifies a recognizable DRIVE field under exactly one <code>wrapper</code>, either <code>car-server-response</code> or <code>vehicle-data</code>. The other wrapper values are <code>both</code>, <code>unknown</code> and <code>unavailable</code>.</p>
+<p>Other outcomes are <code>ambiguous</code>, <code>unknown-wrapper</code>, <code>invalid-zlib</code>, <code>size-limit</code>, <code>unexpected-compression</code>, <code>authenticated-mtu-fault</code>, <code>authenticated-fault</code>, <code>timeout-no-response</code>, <code>timeout-observed</code>, <code>timeout-unverified-mtu</code>, <code>unavailable</code> and <code>error</code>. Compression requires opt-in, a single RFC 1950 stream with a valid checksum, at most 1,024 input bytes and 16,384 output bytes. These are probe limits. In every report, <code>unverifiedMtuFaults</code> counts matching replies that failed GCM verification and reported fault 25, including provider failures whose exact cause is unknown. Firmware support and the compressed wrapper await the vehicle comparison. Regular state and control calls retain their flags.</p>
+
 
 <h4 id="ch14-sec-a-categories">A8.1 Categories</h4>
 <p><code>StateCategory</code> (<code>dev.mirolab.teslable.model</code>) has the 12 Go constants in the Go order. All 12 reply messages have a <code>timestamp</code> field. The full field lists are in the official <code>pkg/protocol/protobuf/vehicle.proto</code> of <code>vehicle-command</code>.</p>

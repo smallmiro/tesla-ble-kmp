@@ -217,6 +217,7 @@ PARAMS = {
     "key": ("key", tr("키 핸들. null이면 인증 없는 조회만 가능.", "Key handle; null permits unauthenticated queries only.", "キーハンドル。null は認証不要の取得のみ。")),
     "target": ("null", tr("scan에서 얻은 광고. null이면 connect가 스캔.", "Advertisement obtained from scan. null makes connect scan.", "scan で取得した広告。null は connect がスキャン。")),
     "options": ("ConnectOptions(timeout = 30.seconds)", tr("연결 옵션. timeout은 스캔·연결·구독 전체.", "Connection options. timeout covers scan, open and subscription.", "接続オプション。timeout はスキャン・接続・購読の全体。")),
+    "requestCompression": ("true", tr("실험용 DRIVE 조회에서 압축 응답을 요청할지 선택합니다.", "Request compression for this experimental DRIVE read.", "実験用の DRIVE 取得で圧縮応答を要求するかを指定します。")),
     "platform": ("PlatformContext(context)", tr("Android: PlatformContext(context). iOS/JVM: PlatformContext().", "Android: PlatformContext(context). iOS/JVM: PlatformContext().", "Android: PlatformContext(context)。iOS/JVM: PlatformContext()。")),
     "config": ("TeslaBleConfig()", tr("로거, 캐시, 제한 시간 설정. 기본값은 설정 표 참고.", "Logger, cache and time limits; defaults are in the configuration table.", "ロガー、キャッシュ、制限時間。初期値は設定表を参照。")),
     "logger": ("TeslaLogger.NoOp", tr("기본 로그 없음. DebugLogger()는 개발용.", "No logging by default. DebugLogger() is for development.", "既定ではログなし。DebugLogger() は開発用。")),
@@ -347,6 +348,10 @@ def result_text(api, lang):
             "TeslaBleConfig. Seconds must be positive finite Doubles, otherwise IllegalArgumentException. commandLifetime stays 5 s; uses the platform cache.",
             "TeslaBleConfig。秒は正の有限 Double。それ以外は IllegalArgumentException。commandLifetime は5秒のまま、キャッシュはプラットフォームの既定。"),
     }
+    if ret == "DriveProbeReport":
+        return tr("DRIVE 비교 결과, 검증된 응답의 플래그·크기·래퍼 판별과 미검증 fault 관찰 건수를 제공합니다.",
+                  "Outcome, verified reply flags, lengths, wrapper classification and count of unverified fault observations.",
+                  "DRIVE 比較の結果、検証済み応答のフラグとサイズ、ラッパーの判定、未検証の fault 観測件数を返します。")[lang]
     if ret == "StateQueryReport":
         return tr("기존 조회 결과와 시간 초과 시 해당 호출의 응답 관찰을 제공한다.",
                   "The ordinary read result and, on timeout, observations for that call.",
@@ -515,7 +520,7 @@ def outline(file):
 
 
 MODEL_FILES = sorted((DOMAIN / "model").glob("*.kt")) + [
-    SDK / "SessionStatus.kt", SDK / "TeslaBleConfig.kt", SDK / "Vehicle.kt", SDK / "StateQueryReport.kt",
+    SDK / "SessionStatus.kt", SDK / "TeslaBleConfig.kt", SDK / "Vehicle.kt", SDK / "StateQueryReport.kt", SDK / "DriveProbeReport.kt",
     DOMAIN / "port/VehicleKeyStore.kt", DOMAIN / "port/TransportFactory.kt",
     DOMAIN / "port/TeslaLogger.kt", DOMAIN / "cache/CachedSession.kt",
     DOMAIN / "port/EcdhPrivateKey.kt",
