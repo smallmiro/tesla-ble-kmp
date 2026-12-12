@@ -117,6 +117,7 @@ class VehicleStateTest {
             val r = rig()
             val vehicle = r.connected()
             assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT), 1.seconds))
+
             fun compressed(hex: String) = listOf(FakeVehicle.ScriptedReply(payload = hex.decodeHex().toByteArray(), flags = 8))
             val valid = "789c1362d562dec0c60800039e00fc"
             r.fake.script(infotainment, compressed(valid.dropLast(2)), compressed(valid))
@@ -127,7 +128,12 @@ class VehicleStateTest {
             assertEquals(8, report.replyFlags)
             assertEquals(valid.decodeHex().size, report.payloadBytes)
             assertEquals(7, report.decodedBytes)
-            assertEquals(listOf(18, 18), r.fake.received.takeLast(2).map { it.flags })
+            assertEquals(
+                listOf(18, 18),
+                r.fake.received
+                    .takeLast(2)
+                    .map { it.flags },
+            )
         }
 
     @Test
