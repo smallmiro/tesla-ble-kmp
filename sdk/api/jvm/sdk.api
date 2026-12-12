@@ -3,6 +3,15 @@ public final class dev/mirolab/teslable/DebugLogger : dev/mirolab/teslable/port/
 	public fun log (Ldev/mirolab/teslable/port/LogLevel;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
 }
 
+public final class dev/mirolab/teslable/DriveProbeReport {
+	public final fun getDecodedBytes ()I
+	public final fun getOutcome ()Ljava/lang/String;
+	public final fun getPayloadBytes ()I
+	public final fun getReplyFlags ()I
+	public final fun getUnverifiedMtuFaults ()I
+	public final fun getWrapper ()Ljava/lang/String;
+}
+
 public final class dev/mirolab/teslable/KeyFormFactors_jvmKt {
 	public static final fun platformKeyFormFactor ()Ldev/mirolab/teslable/model/KeyFormFactor;
 }
@@ -41,6 +50,7 @@ public final class dev/mirolab/teslable/SessionStatus$Ready : dev/mirolab/teslab
 
 public final class dev/mirolab/teslable/StateQueries {
 	public static final field INSTANCE Ldev/mirolab/teslable/StateQueries;
+	public final fun probeDrive-5_5nbZA (Ldev/mirolab/teslable/Vehicle;ZLkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun read (Ldev/mirolab/teslable/Vehicle;Ldev/mirolab/teslable/model/StateCategory;Ldev/mirolab/teslable/StateQueryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

@@ -1343,6 +1343,17 @@ sdk/build/bin/iosSimulatorArm64/debugFramework/Teslable.framework</code></pre></
 <pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">read</span>(vehicle = vehicle, category = <span class="t">StateCategory</span>.<span class="t">CHARGE</span>, options = <span class="t">StateQueryOptions</span>.<span class="f">create</span>())</code></pre>
 <h4>戻り値</h4><p><code>StateQueryReport</code></p><p>通常の取得結果と、タイムアウト時はその呼び出しの応答観測を返します。</p>
 <p><a href="#ch14">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
+<article class="api-entry" id="api-StateQueries-probeDrive"><h3><code>StateQueries.probeDrive()</code></h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">suspend</span> <span class="k">fun</span> <span class="f">probeDrive</span>( vehicle: <span class="t">Vehicle</span>, requestCompression: <span class="t">Boolean</span>, timeout: <span class="t">Duration</span>?): <span class="t">DriveProbeReport</span></code></pre>
+<div class="table-wrap"><table><thead><tr><th>パラメーター</th><th>型 / 初期値</th><th>意味・単位・指定可能な値</th></tr></thead><tbody>
+<tr><td><code>vehicle</code></td><td><code>Vehicle</code><br>必須</td><td>状態を取得する接続済みの車両。</td></tr>
+<tr><td><code>requestCompression</code></td><td><code>Boolean</code><br>必須</td><td>実験用の DRIVE 取得で圧縮応答を要求するかを指定します。</td></tr>
+<tr><td><code>timeout</code></td><td><code>Duration?</code><br>必須</td><td>呼び出し全体の制限時間。null は設定値: コマンド5秒、ハンドシェイク20秒、接続30秒、ペアリング60秒。</td></tr>
+</tbody></table></div>
+<h4>呼び出し例</h4>
+<pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">probeDrive</span>(vehicle = vehicle, requestCompression = <span class="n">true</span>, timeout = <span class="n">10</span>.seconds)</code></pre>
+<h4>戻り値</h4><p><code>DriveProbeReport</code></p><p>DRIVE 比較の結果、検証済み応答のフラグとサイズ、ラッパーの判定、未検証の fault 観測件数を返します。</p>
+<p><a href="#ch14">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
 <article class="api-entry" id="api-StateQueryOptions-create"><h3><code>StateQueryOptions.create()</code></h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">fun</span> <span class="f">create</span>(timeout: <span class="t">Duration</span>? = <span class="n">null</span>): <span class="t">StateQueryOptions</span></code></pre>
 <div class="table-wrap"><table><thead><tr><th>パラメーター</th><th>型 / 初期値</th><th>意味・単位・指定可能な値</th></tr></thead><tbody>
@@ -1776,6 +1787,16 @@ reportedFault: <span class="t">StateQueryReportedFault</span>
 count: <span class="t">Int</span>
 result: <span class="t">VehicleResult</span>&lt;<span class="t">VehicleData</span>&gt;
 timeoutObservation: <span class="t">StateQueryTimeoutObservation</span>?</code></pre>
+<h3 id="model-DriveProbeReport">DriveProbeReport</h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">class</span> <span class="t">DriveProbeReport</span>
+
+<span class="c">// Properties (including derived properties)</span>
+outcome: <span class="t">String</span>
+wrapper: <span class="t">String</span>
+replyFlags: <span class="t">Int</span>
+payloadBytes: <span class="t">Int</span>
+decodedBytes: <span class="t">Int</span>
+unverifiedMtuFaults: <span class="t">Int</span></code></pre>
 <h3 id="model-VehicleKeyStore">VehicleKeyStore</h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">enum</span> <span class="k">class</span> <span class="t">KeyProtection</span>(
     <span class="k">public</span> <span class="k">val</span> isHardware: <span class="t">Boolean</span>,
@@ -2736,6 +2757,7 @@ message PreconditionSchedule {
 <tr><td>ブロードキャストイベント <code>vehicle.events</code> (<code>VehicleEvent</code>) と <code>VehicleStatus.gear</code></td><td>#91 (M5 より前)</td><td><span class="badge ok">完了</span> ブロードキャスト自体は実車で確認済み。<code>events</code> API は FakeVehicle のテストで確認 (実車での確認はこれから)</td><td><a href="#ch14-sec-b-library">14</a>, <a href="#ch12-sec-events">12</a></td></tr>
 <tr><td>ロックされた iPhone のためのキーアクセシビリティ: <code>KeyAccessibility</code>、<code>VehicleKey.accessibility</code>、<code>KeyStoreError.Locked</code>。先に読み込んだキーを電話のロックが妨げると、<code>startSession()</code> も再試行せずに <code>Locked</code> を返し、保存済みのセッションは残る(#96)</td><td>#91 (M5 より前)</td><td><span class="badge ok">完了</span> 単体テストとフェイクで確認。キーチェーンの往復、ロック中の iPhone で Secure Enclave が返すエラー、ロック中の iPhone での使用は後で実機で確認</td><td><a href="#ch13-sec-accessibility">13</a>, <a href="#ch16">16</a>, <a href="#ch17-sec-keys">17</a></td></tr>
 <tr><td>インフォテインメントの状態クエリ <code>getState(category)</code>、12 カテゴリ</td><td>M5 (残りより先)</td><td><span class="badge ok">完了</span> FakeVehicle のテストと、実車 1 台で 12 カテゴリ中 11 カテゴリの応答を iOS から観測。残る確認項目は #118 で追跡</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-getstate">16</a></td></tr>
+<tr><td>読み取り専用の DRIVE 圧縮試験 (#177)</td><td>#177</td><td>実験用ビルドで利用できます。圧縮を無効にした取得と有効にした取得を交互に行い、認証済み応答の形式とサイズを測定します。実車での比較結果はまだありません。</td><td><a href="#ch14-sec-drive-probe">14</a></td></tr>
 <tr><td>状態取得のタイムアウト時の応答観測 (FR-106)</td><td>#177</td><td><span class="badge ok">ソースで利用可能</span> Android と iOS で利用できます。実車での検証は今後の予定です (#118)。</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-query-observation">16</a></td></tr>
 <tr><td>接続スキャンの観測 <code>Vehicle.scanObservation</code> (スキャンで見つかるまでの時間、信号強度、オープン試行番号) と観察ログの <code>[connect:scan-hit]</code> 行 (FR-038)</td><td>#134 (M5 とは別)</td><td><span class="badge ok">完了</span> フェイクのコネクターのテストと 2026-11-13 および 2026-11-14 の iOS 接続 4 件で確認済み。Android 実機での確認は未実施</td><td><a href="#ch12-sec-scan-observation">12</a>, <a href="#ch18-sec-observe">18</a></td></tr>
 <tr><td>保存済みセッションのカウンターを使う前に予約: アプリが <code>disconnect()</code> なしで終了した後、次回起動の最初のリクエストが 1 回拒否されることはなくなりました (FR-017, ADR-0016, API の変更なし)</td><td>H17 (M5 とは別)</td><td><span class="badge ok">完了</span> FakeVehicle のテストで確認済み、実車確認は未実施</td><td><a href="#ch17-sec-cache">17</a>, <a href="#ch19-sec-cache">19</a>, <a href="#ch16">16</a></td></tr>
@@ -3579,6 +3601,11 @@ vehicle.<span class="f">addKeyRequest</span>(key.publicKey).<span class="f">coll
 </table>
 
 <p>タイムアウト診断付きでカテゴリを取得するには、<code>val report = StateQueries.read(vehicle, StateCategory.DRIVE, StateQueryOptions.create())</code> を使います。設定済みのコマンドタイムアウトが適用され、<code>getState</code> と同じ規則で再試行します。通常の車両データやエラーは <code>report.result</code> から取得します。<code>report.timeoutObservation</code> に値があるのはタイムアウト時だけです。この値は、この呼び出しの各試行に対応する応答をまとめたもので、再試行の待機中に期限に達した場合は、それ以前の試行で受けた応答も含みます。<a href="#ch16-sec-query-observation">状態取得のタイムアウト時の応答観測</a>を参照してください。</p>
+<h4 id="ch14-sec-drive-probe">読み取り専用の DRIVE 圧縮試験 (実験用ビルド)</h4>
+<p>Infotainment セッションを確立してから、圧縮の無効と有効を交互に切り替えて <code>StateQueries.probeDrive(vehicle, requestCompression, timeout)</code> を呼び出します。Swift では <code>try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)</code> を呼び出します。各呼び出しでフラグ <code>0x02</code> または <code>0x12</code> を使って DRIVE 取得を 1 件認可し、設定済みのタイムアウトまたは呼び出し時に指定したタイムアウトを適用します。外部の車両実装では送信前に <code>unavailable</code> を返します。呼び出し元のキャンセルは伝播します。</p>
+<p><code>DriveProbeReport</code> はスカラー値のメタデータを保持します。GCM 認証とリプレイ検査を通過した応答のフラグは <code>replyFlags</code>、ペイロードのサイズは <code>payloadBytes</code> で確認できます。<code>decodedBytes</code> は非圧縮ペイロードまたは展開を完了したペイロードのバイト数です。サイズやフラグが不明の場合は <code>-1</code> です。結果が <code>drive</code> なら、<code>wrapper</code> の候補である <code>car-server-response</code> と <code>vehicle-data</code> のうち一方だけで DRIVE フィールドを識別できたことを示します。ほかのラッパー値は <code>both</code>、<code>unknown</code>、<code>unavailable</code> です。</p>
+<p>ほかの結果は <code>ambiguous</code>、<code>unknown-wrapper</code>、<code>invalid-zlib</code>、<code>size-limit</code>、<code>unexpected-compression</code>、<code>authenticated-mtu-fault</code>、<code>authenticated-fault</code>、<code>timeout-no-response</code>、<code>timeout-observed</code>、<code>timeout-unverified-mtu</code>、<code>unavailable</code>、<code>error</code> です。圧縮を明示的に有効にした場合に限り、チェックサムが有効な単一の RFC 1950 ストリームを扱います。この試験での上限は入力 1,024 バイト、出力 16,384 バイトです。すべての試験レポートで、<code>unverifiedMtuFaults</code> は、要求に対応した応答のうち、GCM 検証に失敗し fault 25 を報告した件数です。暗号プロバイダーで失敗の原因を特定できなかった場合も含みます。ファームウェアの対応状況と圧縮応答のラッパーは実車での比較で確認します。通常の状態取得と制御コマンドには従来のフラグを使います。</p>
+
 
 <h4 id="ch14-sec-a-categories">A8.1 カテゴリ</h4>
 <p><code>StateCategory</code> (<code>dev.mirolab.teslable.model</code>) には、Go の 12 個の定数が Go と同じ順序で入っています。12 個の応答メッセージにはすべて <code>timestamp</code> フィールドがあります。フィールドの完全な一覧は <code>vehicle-command</code> の公式 <code>pkg/protocol/protobuf/vehicle.proto</code> にあります。</p>

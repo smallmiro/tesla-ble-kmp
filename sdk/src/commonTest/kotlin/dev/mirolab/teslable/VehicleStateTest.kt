@@ -32,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
+import okio.ByteString.Companion.decodeHex
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -92,6 +93,42 @@ class VehicleStateTest {
             timeout: Duration?,
         ): VehicleResult<VehicleData> = read(category, timeout)
     }
+
+    @Test
+    fun driveProbeUsesConfiguredDeadlineWithoutStartingASessionOrFallingBackToAnExternalVehicle() =
+        runTest {
+            val r = rig(config = TeslaBleConfig(commandTimeout = 2.seconds))
+            val vehicle = r.connected()
+            val external = ExternalVehicle(vehicle) { _, _ -> error("probe delegated to getState") }
+            assertEquals("unavailable", StateQueries.probeDrive(external, true, null).outcome)
+            assertEquals("error", StateQueries.probeDrive(vehicle, true, null).outcome)
+            assertEquals(emptyList(), r.fake.received)
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT), 1.seconds))
+            r.fake.script(infotainment, emptyList())
+            val start = testTimeSource.markNow()
+            assertEquals("timeout-no-response", StateQueries.probeDrive(vehicle, false, null).outcome)
+            assertEquals(2.seconds, start.elapsedNow())
+            assertEquals(1, r.fake.authenticatedPayloads(infotainment).size)
+        }
+
+    @Test
+    fun driveProbeThroughSdkRecoversAfterMalformedAuthenticatedZlibOnTheSameLink() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT), 1.seconds))
+            fun compressed(hex: String) = listOf(FakeVehicle.ScriptedReply(payload = hex.decodeHex().toByteArray(), flags = 8))
+            val valid = "789c1362d562dec0c60800039e00fc"
+            r.fake.script(infotainment, compressed(valid.dropLast(2)), compressed(valid))
+            assertEquals("invalid-zlib", StateQueries.probeDrive(vehicle, true, null).outcome)
+            val report = StateQueries.probeDrive(vehicle, true, null)
+            assertEquals("drive", report.outcome)
+            assertEquals("car-server-response", report.wrapper)
+            assertEquals(8, report.replyFlags)
+            assertEquals(valid.decodeHex().size, report.payloadBytes)
+            assertEquals(7, report.decodedBytes)
+            assertEquals(listOf(18, 18), r.fake.received.takeLast(2).map { it.flags })
+        }
 
     @Test
     fun externalVehicleTimeoutIsUnavailableAndForwardsItsArgumentsOnce() =

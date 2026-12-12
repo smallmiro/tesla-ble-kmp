@@ -306,6 +306,27 @@ val observation = report.timeoutObservation
 
 `timeoutObservation` is present only for `VehicleError.Timeout`. It summarizes matching replies across this read's attempts, including an earlier attempt if the deadline expires during backoff. A later success returns the data and a null observation. See [timeout observations](16-lib-errors.md#state-query-timeout-observations) for the four states and provider limits.
 
+**Read-only DRIVE compression probe (experimental build, #177).** On an established Infotainment session, call
+`StateQueries.probeDrive(vehicle, requestCompression, timeout)`. Swift uses
+`try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)`.
+Alternate `false` and `true` on the same connection. Each call authorizes one DRIVE query with flags
+`0x02` or `0x12` and the configured or explicit timeout. An external vehicle implementation returns
+`unavailable` before sending. Caller cancellation propagates.
+
+`DriveProbeReport` exposes scalar metadata only. `replyFlags` and `payloadBytes` describe a GCM-verified,
+replay-checked reply; `decodedBytes` counts the available plain or fully inflated payload. Missing sizes
+and flags are `-1`. `outcome == "drive"` requires a recognizable DRIVE field in exactly one candidate:
+`wrapper` is `car-server-response` or `vehicle-data`. Other wrapper values are `both`, `unknown` and
+`unavailable`. The probe records `ambiguous`, `unknown-wrapper`, `invalid-zlib`, `size-limit`,
+`unexpected-compression`, `authenticated-mtu-fault`, `authenticated-fault`, `timeout-no-response`,
+`timeout-observed`, `timeout-unverified-mtu`, `unavailable` or `error` for other outcomes.
+A compressed reply requires the opt-in, a single RFC 1950 stream with a valid checksum, at most
+1,024 input bytes and 16,384 output bytes. These limits apply to the probe. Each report includes
+`unverifiedMtuFaults`, the count of correlated GCM verification failures that reported fault 25. This
+probe count includes failures whose provider cannot identify a tag mismatch. Firmware support and
+the compressed wrapper await the on-vehicle comparison. Regular `getState` and control requests keep
+their existing flags.
+
 ### A8.1 Categories
 
 `StateCategory` (`dev.mirolab.teslable.model`) has the 12 Go constants in the Go order. All 12 reply messages have a

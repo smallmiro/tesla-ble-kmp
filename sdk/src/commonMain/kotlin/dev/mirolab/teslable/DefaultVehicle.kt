@@ -192,6 +192,22 @@ internal class DefaultVehicle(
         return StateQueryReport(query.result.reconciling(VehicleDomain.INFOTAINMENT), observation)
     }
 
+    @OptIn(InternalTeslableApi::class)
+    internal suspend fun probeDrive(
+        requestCompression: Boolean,
+        timeout: Duration?,
+    ): DriveProbeReport {
+        val result = session.infotainment.probeDrive(requestCompression, timeout ?: config.commandTimeout, ::inflateProbe)
+        return DriveProbeReport(
+            result.outcome,
+            result.wrapper,
+            result.replyFlags,
+            result.payloadBytes,
+            result.decodedBytes,
+            result.unverifiedMtuFaults,
+        )
+    }
+
     override suspend fun keySummary(timeout: Duration?): VehicleResult<WhitelistSummary> =
         session.info.keySummary(timeout ?: config.commandTimeout)
 
