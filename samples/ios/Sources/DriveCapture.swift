@@ -18,7 +18,7 @@ enum DriveCaptureReason: String {
     case inactive, locked, disconnected, notEnrolled, busy
     case asleep, sleepUnknown, sleepReadFailed, sessionFailed
     case responseTooLarge, timeoutBeforeSend, timeoutAfterSend, noSession, other
-    case userEnded, identityChanged
+    case userEnded, identityChanged, comparisonComplete
 
     var title: String {
         switch self {
@@ -35,8 +35,20 @@ enum DriveCaptureReason: String {
         case .timeoutBeforeSend, .timeoutAfterSend: "조회 시간이 초과됐습니다"
         case .noSession: "Infotainment 세션이 없습니다"
         case .other: "조회에 실패했습니다"
+        case .comparisonComplete: "압축 비교 30쌍을 완료했습니다"
         case .userEnded: "시나리오를 종료했습니다"
         case .identityChanged: "차량 또는 키가 바뀌어 시나리오를 종료했습니다"
+        }
+    }
+
+    var probeEndTitle: String {
+        switch self {
+        case .inactive: "앱이 비활성화됐습니다"
+        case .locked: "폰이 잠겼습니다"
+        case .disconnected: "연결이 종료되거나 바뀌었습니다"
+        case .notEnrolled: "키 등록 상태가 바뀌었습니다"
+        case .busy: "다른 차량 작업이 진행 중입니다"
+        default: title
         }
     }
 
@@ -134,6 +146,9 @@ struct DriveCaptureRecord: Sendable {
     enum Event: Sendable {
         case start
         case sample(sampleID: Int, durationMs: Int, outcome: DriveCaptureOutcome)
+        case probeStart(firmware: String)
+        case probeSample(compressed: Bool, elapsedMs: Int, durationMs: Int, reading: DriveProbeReading)
+        case probeSummary(compressed: Bool, elapsedMs: Int, arm: DriveProbeArm, reason: DriveCaptureReason)
         case pause(DriveCaptureReason)
         case resume
         case stop(reason: DriveCaptureReason, sampleCount: Int, driveAttempts: Int)
@@ -163,6 +178,7 @@ protocol DriveCaptureLink: Sendable {
     func readSleep() async -> SleepRead
     func ensureInfotainmentSession() async -> StateSessionOutcome
     func readDrive() async -> DriveCaptureFetch
+    func probeDrive(compressed: Bool) async throws -> DriveProbeReading
 }
 
 struct DriveCaptureConnection: Sendable {
@@ -191,6 +207,13 @@ final class DriveCaptureModel: ObservableObject {
         let id = UUID()
         let identity: DriveCaptureIdentity
         let route: DriveCaptureRoute
+        var probeLinkID: ObjectIdentifier? = nil
+    }
+
+    @Published var firmware = ""
+    @Published private(set) var comparison: DriveProbeComparison?
+    var canStartComparison: Bool {
+        canStart && route != .unspecified && DriveProbeFirmware.isValid(firmware)
     }
 
     @Published var route = DriveCaptureRoute.unspecified
@@ -265,6 +288,7 @@ final class DriveCaptureModel: ObservableObject {
         refreshAvailability()
         guard canStart else { return }
         let started = Run(identity: backend.identity, route: route)
+        comparison = nil
         run = started
         phase = .running
         sampleCount = 0
@@ -283,6 +307,69 @@ final class DriveCaptureModel: ObservableObject {
         }
     }
 
+    /// A single, foreground-only comparison on the currently enrolled connection.
+    func startComparison() {
+        refreshAvailability()
+        guard canStartComparison, let connection = backend.connection else { return }
+        let started = Run(identity: backend.identity, route: route, probeLinkID: connection.id)
+        run = started
+        comparison = DriveProbeComparison()
+        phase = .running
+        protectionGeneration = connection.protectionGeneration
+        write(.probeStart(firmware: firmware), run: started)
+        guard gate.beginCaptureOperation() else { finish(.busy); return }
+        task = Task {
+            defer {
+                gate.endCaptureOperation()
+                onSlotReleased()
+                task = nil
+                draining = false
+            }
+            await compare(started, connection: connection)
+        }
+    }
+
+    private func compare(_ started: Run, connection: DriveCaptureConnection) async {
+        let expectedGeneration = generation
+        guard canContinue(started, connection, expectedGeneration) else { return }
+        let status = await connection.link.readSleep()
+        guard canContinue(started, connection, expectedGeneration) else { return }
+        switch status {
+        case .awake: break
+        case .asleep: finish(.asleep); return
+        case .unknown: finish(.sleepUnknown); return
+        case .failed: finish(.sleepReadFailed); return
+        }
+        let session = await connection.link.ensureInfotainmentSession()
+        guard canContinue(started, connection, expectedGeneration) else { return }
+        guard case .ready = session else { finish(.sessionFailed); return }
+
+        comparison?.startedAt = now()
+        for index in 0..<60 {
+            guard canContinue(started, connection, expectedGeneration) else { return }
+            let compressed = !index.isMultiple(of: 2)
+            let beganAt = now()
+            comparison?[compressed].attempts += 1
+            let reading: DriveProbeReading
+            do {
+                reading = try await connection.link.probeDrive(compressed: compressed)
+            } catch {
+                guard canContinue(started, connection, expectedGeneration) else { return }
+                reading = DriveProbeReading(outcome: "error")
+            }
+            guard canContinue(started, connection, expectedGeneration), let comparison else { return }
+            let endedAt = now()
+            let elapsedMs = comparison.elapsedMs(at: endedAt)
+            self.comparison?[compressed].record(reading, elapsedMs: elapsedMs)
+            write(.probeSample(compressed: compressed, elapsedMs: elapsedMs,
+                               durationMs: Int((max(0, endedAt - beganAt) * 1000).rounded()), reading: reading), run: started)
+            if index < 59 {
+                do { try await sleep(1) } catch { return }
+            }
+        }
+        finish(.comparisonComplete)
+    }
+
     func stop() { finish(.userEnded) }
 
     private func finish(_ reason: DriveCaptureReason) {
@@ -291,12 +378,20 @@ final class DriveCaptureModel: ObservableObject {
         phase = .finished(reason)
         draining = task != nil
         task?.cancel()
-        write(.stop(reason: reason, sampleCount: sampleCount, driveAttempts: driveAttempts), run: stopped)
+        if let comparison, stopped.probeLinkID != nil {
+            let elapsedMs = comparison.elapsedMs(at: now())
+            for compressed in [false, true] {
+                write(.probeSummary(compressed: compressed, elapsedMs: elapsedMs, arm: comparison[compressed], reason: reason), run: stopped)
+            }
+        } else {
+            write(.stop(reason: reason, sampleCount: sampleCount, driveAttempts: driveAttempts), run: stopped)
+        }
     }
 
     private func refreshAvailability() {
         if let run, run.identity != backend.identity { finish(.identityChanged) }
         let connection = backend.connection
+        if let expected = run?.probeLinkID, connection?.id != expected { finish(.disconnected) }
         if let connection {
             if let protectionGeneration, protectionGeneration != connection.protectionGeneration { pause(.locked) }
             protectionGeneration = connection.protectionGeneration
@@ -312,6 +407,7 @@ final class DriveCaptureModel: ObservableObject {
 
     private func pause(_ reason: DriveCaptureReason) {
         guard let run else { return }
+        if run.probeLinkID != nil { finish(reason); return }
         if phase == .running {
             generation += 1
             reference = DriveCaptureReference()

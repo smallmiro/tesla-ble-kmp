@@ -136,6 +136,16 @@ vehicle values with units unconfirmed. `referenceMph` is an approximate comparis
 distance and time measurements. Missing values stay absent and zero is recorded. The capture does not store the route
 contents, destination, coordinates, VIN, absolute odometer, or full SDK response. See [Log format](#log-format).
 
+## DRIVE compression comparison (SFR-027)
+
+In Query, select the compression comparison, mark the route active or absent, and optionally enter the numeric firmware version. Start while parked. The app captures the enrolled link, checks that the car is awake, and starts the Infotainment session. Using the public experimental `StateQueries.probeDrive` API (library manual 14, A8), it then alternates 30 pairs of DRIVE calls on that link. The first call requests `0x02`, the second `0x12`. Each completion is followed by a one-second wait before the next call. The app holds the sample's operation slot through the run. Stop, loss of enrollment, link replacement, app inactivity or phone lock ends the comparison. A new link requires a new run.
+
+The JSON Lines kind is `driveProbe`. All rows share a run ID and the operator's route label. The start row may include the firmware. Each completed call records request flags, the SDK's outcome and wrapper, payload and decoded lengths when available, authenticated reply flags, unverified MTU hints, elapsed time and call duration. A success requires the SDK outcome `drive`. The response bit `0x08` distinguishes compressed successes from plain successes. Neither arm records vehicle data values.
+
+Each of the two `summary` rows counts SDK invocations, completed calls, successes by response form, timeouts, authenticated MTU faults and unverified fault observations. An invocation can end before a physical write. A run interrupted during a call can have more attempts than completions. If the process exits before the summaries are written, mark the run incomplete. Compare outcomes by request flags, including plain replies to `0x12`.
+
+`longestGapMs` is the longest interval between two successes in the same arm on the run's monotonic clock. It includes the intervening wait and time spent in the other arm. With fewer than two successes this field is absent. The first and last success delimit `leadingGapMs` and `trailingGapMs` measured from the first probe invocation and to run end. A tested arm with no successes reports `noSuccessWindowMs` for the whole observation window. Off always runs first, so a condition changing within a pair can affect the comparison.
+
 ## Wide and foldable screens (SFR-024)
 
 The app follows the large-screen layout of the official Tesla app on the foldable iPhone Duo (app 4.62): on the **inner
