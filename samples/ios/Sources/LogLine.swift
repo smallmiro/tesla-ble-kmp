@@ -191,6 +191,7 @@ struct LogLine: Sendable {
                       ("elapsedMs", .int(elapsedMs)), ("attempts", .int(arm.attempts)), ("completed", .int(arm.completed)),
                       ("successes", .int(arm.successes)), ("plainSuccesses", .int(arm.plainSuccesses)),
                       ("compressedSuccesses", .int(arm.compressedSuccesses)), ("timeouts", .int(arm.timeouts)),
+                      ("timeoutsBeforeSend", .int(arm.timeoutsBeforeSend)),
                       ("authenticatedMtuFaults", .int(arm.authenticatedMtuFaults)), ("unverifiedMtuFaults", .int(arm.unverifiedMtuFaults)),
                       ("longestGapMs", gaps.longestMs.map(Value.int)), ("leadingGapMs", gaps.leadingMs.map(Value.int)),
                       ("trailingGapMs", gaps.trailingMs.map(Value.int)), ("noSuccessWindowMs", gaps.noSuccessMs.map(Value.int))]

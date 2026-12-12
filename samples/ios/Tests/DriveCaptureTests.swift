@@ -277,6 +277,28 @@ final class DriveCaptureTests: XCTestCase {
         XCTAssertFalse(json.contains("private"))
     }
 
+    func testTimeoutBeforeSendKeepsItsOutcomeAndIsCountedSeparatelyInTheSummary() throws {
+        let beforeSend = DriveProbeReading(outcome: "timeout-before-send")
+        var arm = DriveProbeArm()
+        arm.attempts = 2
+        arm.record(beforeSend, elapsedMs: 1)
+        arm.record(.init(outcome: "timeout-no-response"), elapsedMs: 5000)
+        let records: [DriveCaptureRecord.Event] = [
+            .probeSample(compressed: false, elapsedMs: 1, durationMs: 1, reading: beforeSend),
+            .probeSummary(compressed: false, elapsedMs: 5000, arm: arm, reason: .userEnded),
+        ]
+        let rows = try records.map { event in
+            let line = LogLine.driveCapture(ts: "test", record: .init(runID: UUID(), route: .active, event: event))
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(line.toJSON().utf8)) as? [String: Any])
+        }
+        XCTAssertEqual(rows[0]["outcome"] as? String, "timeout-before-send")
+        XCTAssertNil(rows[0]["replyFlags"])
+        XCTAssertEqual(rows[1]["timeouts"] as? Int, 2)
+        XCTAssertEqual(rows[1]["timeoutsBeforeSend"] as? Int, 1)
+        XCTAssertEqual(rows[1]["authenticatedMtuFaults"] as? Int, 0)
+        XCTAssertEqual(rows[1]["unverifiedMtuFaults"] as? Int, 0)
+    }
+
     func testAsleepPreflightEndsComparisonWithZeroQueries() async {
         let model = makeModel()
         backend.link.sleepStatus = .asleep

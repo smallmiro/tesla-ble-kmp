@@ -4386,8 +4386,11 @@ replay-checked reply; `decodedBytes` counts the available plain or fully inflate
 and flags are `-1`. `outcome == "drive"` requires a recognizable DRIVE field in exactly one candidate:
 `wrapper` is `car-server-response` or `vehicle-data`. Other wrapper values are `both`, `unknown` and
 `unavailable`. The probe records `ambiguous`, `unknown-wrapper`, `invalid-zlib`, `size-limit`,
-`unexpected-compression`, `authenticated-mtu-fault`, `authenticated-fault`, `timeout-no-response`,
-`timeout-observed`, `timeout-unverified-mtu`, `unavailable` or `error` for other outcomes.
+`unexpected-compression`, `authenticated-mtu-fault`, `authenticated-fault`, `timeout-before-send`,
+`timeout-no-response`, `timeout-observed`, `timeout-unverified-mtu`, `unavailable` or `error` for other outcomes.
+`timeout-before-send` means the deadline expired before the first BLE write. Count it separately from
+post-write timeouts. A matching reply can arrive while the write acknowledgement is pending. A timeout
+then carries the observation, with flags and sizes still unavailable.
 A compressed reply requires the opt-in, a single RFC 1950 stream with a valid checksum, at most
 1,024 input bytes and 16,384 output bytes. These limits apply to the probe. Each report includes
 `unverifiedMtuFaults`, the count of correlated GCM verification failures that reported fault 25. This

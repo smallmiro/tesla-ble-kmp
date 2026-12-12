@@ -11,6 +11,7 @@ import dev.mirolab.teslable.application.dispatcher.replyTo
 import dev.mirolab.teslable.application.vehicle.VehicleSession
 import dev.mirolab.teslable.model.VehicleResult
 import dev.mirolab.teslable.protocol.RequestHash
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -64,6 +65,42 @@ class DriveProbeTest {
                 assertEquals(wrapped.size, report.decodedBytes)
             }
             assertEquals(3, h.fake.authenticatedPayloads(domain).size)
+        }
+
+    @Test
+    fun deadlineBeforeFirstWriteIsDistinctFromSilenceAfterSend() =
+        runTest {
+            val h = dispatcherHarness()
+            val session = VehicleSession(h.dispatcher)
+            assertIs<VehicleResult.Success<Unit>>(session.startSession(timeout = 1.seconds))
+            val initialWrites = h.transport.writesInvoked
+            h.transport.preWriteGate = CompletableDeferred()
+            val before = session.infotainment.probeDrive(true, 1.seconds, neverInflate)
+            assertEquals("timeout-before-send", before.outcome)
+            assertEquals(initialWrites, h.transport.writesInvoked)
+            assertEquals(-1, before.replyFlags)
+            assertEquals(0, before.unverifiedMtuFaults)
+
+            h.transport.preWriteGate = null
+            h.fake.script(Domain.DOMAIN_INFOTAINMENT, emptyList())
+            val after = session.infotainment.probeDrive(true, 1.seconds, neverInflate)
+            assertEquals("timeout-no-response", after.outcome)
+            assertEquals(initialWrites + 1, h.transport.writesInvoked)
+            assertEquals(-1, after.replyFlags)
+        }
+
+    @Test
+    fun deadlineDuringWriteAcknowledgementCanObserveAReplyWithoutInspectingIt() =
+        runTest {
+            val h = dispatcherHarness()
+            val session = VehicleSession(h.dispatcher)
+            assertIs<VehicleResult.Success<Unit>>(session.startSession(timeout = 1.seconds))
+            h.transport.writeGate = CompletableDeferred()
+            val result = session.infotainment.probeDrive(true, 1.seconds, neverInflate)
+            assertEquals("timeout-observed", result.outcome)
+            assertEquals(-1, result.replyFlags)
+            assertEquals(-1, result.payloadBytes)
+            assertEquals(-1, result.decodedBytes)
         }
 
     @Test
