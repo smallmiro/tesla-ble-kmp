@@ -108,6 +108,7 @@ PY
     [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ] || { echo "tag $tag doesn't exist in the remote repository" >&2; exit 1; }
     touch "$S/release"
     case "$flags" in *--draft*) touch "$S/draft" ;; esac
+    case "$flags" in *--prerelease*) touch "$S/prerelease" ;; esac
     [ -z "$file" ] || cp "$file" "$S/asset"
     cp "$notes" "$S/notes"
     printf '%s' "$title" > "$S/title"
@@ -128,7 +129,7 @@ PY
     ;;
   "release edit")
     case "$flags" in *--draft=false*) rm -f "$S/draft" ;; esac
-    case "$flags" in *--prerelease=false*) rm -f "$S/prerelease" ;; esac
+    case "$flags" in *--prerelease=false*) rm -f "$S/prerelease" ;; *--prerelease=true*) touch "$S/prerelease" ;; esac
     ;;
   *) echo "gh stand-in: unexpected call: gh $cmd" >&2; exit 99 ;;
 esac
@@ -305,6 +306,36 @@ expect_released() { # $1 = 태그가 가리킬 커밋, $2 = origin main 이 있�
 }
 
 # ---- 사전 검사 (계획 Task 3 Step 1의 여섯 가지) ----
+
+case_beta_from_reviewed_branch() {
+  local version=1.1.0-beta.1 old_main
+  old_main="$(git rev-parse origin/main)"
+  git switch -qc experiment
+  echo "read-only experiment" >> README.md
+  git commit -qam "feat: test probe"
+  git push -q origin experiment
+  run prepare.sh "$version" --from experiment
+  expect_exit 0
+  git push -q origin "release/v$version"
+  export RELEASE_TEST_ASSET_URL="$REPO_URL/releases/download/v$version/Teslable.xcframework.zip"
+  run publish.sh "$version"
+  expect_exit 0
+  expect_last_line "RELEASED v$version"
+  [ -f "$T/gh/prerelease" ] && [ ! -e "$T/gh/draft" ] || fail_case "expected a public prerelease"
+  grep -q -- '--latest=false' "$T/gh/create-flags" || fail_case "beta must opt out of latest"
+  [ "$(git rev-parse origin/main)" = "$old_main" ] || fail_case "beta advanced main"
+  grep -q 'exact:' "$T/gh/notes" || fail_case "expected exact-version installation"
+}
+
+case_beta_rejects_unpublished_source() {
+  echo "unpublished change" >> README.md
+  git commit -qam "feat: only local"
+  snapshot
+  run prepare.sh 1.1.0-beta.1 --from main
+  expect_exit 1
+  expect_out "HEAD is not origin/main"
+  expect_no_side_effects
+}
 
 case_prepare_rejects_bad_version() {
   snapshot
@@ -702,7 +733,7 @@ case_consumer_check_takes_only_versions_publish_takes() {
   # publish.sh 가 거절하는 버전(prerelease, 빌드 메타데이터, 앞자리 0, v 접두어)은 --remote 로도 검사하지 않는다
   real_consumer_check
   local v
-  for v in 1.0.0-rc.1 1.0.0+build.5 01.0.0 v1.0.0 1.0; do
+  for v in 1.0.0-beta.01 1.0.0-beta.0 1.0.0-rc.1 1.0.0+build.5 01.0.0 v1.0.0 1.0; do
     run check-consumer-ios.sh --remote "$v"
     expect_exit 1
     expect_out "check-consumer-ios: FAIL: version must be X.Y.Z"
@@ -757,6 +788,8 @@ run_case() { # $1 = 시험 이름 (함수 case_<이름>)
 
 START="$(date +%s)"
 for name in \
+  beta_from_reviewed_branch \
+  beta_rejects_unpublished_source \
   prepare_rejects_bad_version \
   prepare_rejects_dirty_tree \
   publish_rejects_head_not_origin_main \

@@ -21,12 +21,15 @@ cd "$ROOT"
 # shellcheck source=tools/release/release-lib.sh
 . "$ROOT/tools/release/release-lib.sh"
 
-if [ $# -ne 1 ]; then
-  echo "usage: tools/release/prepare.sh <version>   (X.Y.Z, for example 1.0.0)" >&2
-  exit 2
-fi
-version="$1"
+version="${1:-}"
 check_version "$version"
+source_branch=main
+if is_beta_version "$version"; then
+  [ $# -eq 3 ] && [ "$2" = --from ] && [ -n "$3" ] || die "a beta needs <version> --from <pushed-source-branch>"
+  source_branch="$3"
+elif [ $# -ne 1 ]; then
+  die "usage: tools/release/prepare.sh <version>"
+fi
 tag="v$version"
 branch="release/$tag"
 archive="$(archive_dir "$version")"
@@ -56,7 +59,11 @@ trap on_exit EXIT
 check_origin
 check_clean_tree
 fetch_origin
-check_head_is_origin_main "" # 준비는 언제나 최신 origin/main 에서 시작한다 (publish.sh 와 달리 예외 없음)
+if is_beta_version "$version"; then
+  check_remote_branch_head "$source_branch"
+else
+  check_head_is_origin_main ""
+fi
 head="$(git rev-parse HEAD)"
 
 published="$(remote_tag_commit "$tag")" || exit 1
@@ -64,7 +71,7 @@ published="$(remote_tag_commit "$tag")" || exit 1
 
 branch_commit="$(git rev-parse -q --verify "refs/heads/$branch^{commit}" || true)"
 if [ -n "$branch_commit" ] && [ "$branch_commit" != "$head" ]; then
-  die "branch $branch already exists at $(short "$branch_commit"), not at origin/main $(short "$head"): if prepare.sh finished, push that branch and open a PR; otherwise delete it (git branch -D $branch) and run again"
+  die "branch $branch already exists at $(short "$branch_commit"), not at origin/$source_branch $(short "$head"): if prepare.sh finished, push that branch and open a PR; otherwise delete it (git branch -D $branch) and run again"
 fi
 
 if [ -e "$archive" ]; then
@@ -77,13 +84,13 @@ command -v python3 > /dev/null 2>&1 || die "python3 not found"
 
 # ---- 2) 브랜치 ----
 if [ -z "$branch_commit" ]; then
-  note "creating branch $branch at origin/main $(short "$head")"
+  note "creating branch $branch at origin/$source_branch $(short "$head")"
   git switch -q -c "$branch"
 elif [ "$(git symbolic-ref -q --short HEAD || true)" != "$branch" ]; then
-  note "branch $branch exists at origin/main $(short "$head") (an earlier run stopped): switching to it"
+  note "branch $branch exists at origin/$source_branch $(short "$head") (an earlier run stopped): switching to it"
   git switch -q "$branch"
 else
-  note "on $branch at origin/main $(short "$head") (an earlier run stopped): continuing"
+  note "on $branch at origin/$source_branch $(short "$head") (an earlier run stopped): continuing"
 fi
 
 # ---- 3) 릴리스 빌드 + 소비자 검사 ----
@@ -108,6 +115,7 @@ archive_made=1
 cp -p "$BUILD_ZIP" "$archive/$ZIP_NAME"
 printf '%s\n' "$checksum" > "$archive/$ZIP_NAME.sha256"
 git rev-parse 'HEAD^{tree}' > "$archive/source-tree"
+if is_beta_version "$version"; then printf '%s\n' "$head" > "$archive/source-commit"; fi
 kept="$(compute_checksum "$archive/$ZIP_NAME")" || exit 1
 [ "$kept" = "$checksum" ] || die "$BUILD_SHA says $checksum but the zip hashes to $kept"
 
@@ -124,10 +132,10 @@ cat > "$WORK_TMP/commit-msg" << MSG
 chore: release $version
 
 Package.swift points at $ZIP_NAME of GitHub Release $tag
-(SwiftPM checksum $checksum), built from origin/main $(short "$head")
+(SwiftPM checksum $checksum), built from origin/$source_branch $(short "$head")
 (tree $(cat "$archive/source-tree")). tools/release/check-consumer-ios.sh passed:
 device build, Release archive with the Kotlin debug info in the app dSYM, and
-simulator tests. After this merges, publish from main on the same Mac:
+simulator tests. Publish the verified manifest on the same Mac:
 tools/release/publish.sh $version
 
 Refs: ADR-0017
@@ -138,8 +146,12 @@ committed=1
 dirty="$(git status --porcelain)" || die "git status failed"
 [ -z "$dirty" ] || die "the working tree is not clean after the release commit" "$dirty"
 
-note "DONE: $branch is one commit on origin/main: $(git log -1 --format='%h %s')"
+note "DONE: $branch is one commit on origin/$source_branch: $(git log -1 --format='%h %s')"
 note "checksum $checksum, kept in $archive/"
+if is_beta_version "$version"; then
+  echo "Push $branch, then run tools/release/publish.sh $version on this branch."
+  exit 0
+fi
 echo "Next: push the branch and open a PR; keep build/release/ until publish.sh"
 echo "  git push -u origin $branch"
 echo "  after the PR is merged: git switch main && git pull --ff-only && tools/release/publish.sh $version"

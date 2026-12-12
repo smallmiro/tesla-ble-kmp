@@ -37,6 +37,10 @@
 - `1.0.0`으로 시작하므로 그 뒤 공개 API 호환성이 깨지면 메이저 버전을 올린다(`apiCheck`가 감지한다).
 - `{{PATHS_FILE}}`에서 `PACKAGES_MAVEN_URL`을 지우고 `SPM_PACKAGE_URL`, `RELEASE_TOOLS_DIR`를 더했다. `tools/ci/verify.sh`는 9번째 단계로 릴리스 스크립트를 오프라인으로 시험한다(ADR-0012).
 
+## 2026-12-12 실차 검증용 프리릴리스
+
+Roadmo 검증용으로 `X.Y.Z-beta.N` 배포를 추가한다. `prepare.sh`는 지정한 원격 실험 브랜치의 커밋에서 바이너리를 만들고 `release/v<버전>`에 체크섬 매니페스트를 커밋한다. 공개 시 해당 원격 브랜치와 빌드 소스의 부모 커밋, 소스 트리, ZIP 체크섬을 대조하고 로컬 게이트 및 원격 SwiftPM 소비자 검사를 실행한다. GitHub에는 prerelease로 게시하며 Latest 지정은 끈다. 실차 검증 앱은 정확한 베타 버전을 지정한다.
+
 ## 대안
 - **GitHub Packages(Maven) + SPM 유지(D13 원안)**: 공개 패키지도 소비자 PAT가 필요하다. 기각.
 - **Android Maven Central을 이번에 함께 배포**: Central 계정, 네임스페이스 DNS 인증, GPG 키 준비와 Android 실기기 확인이 남아 있다. 사용자 결정으로 2단계로 미룸.
