@@ -150,6 +150,7 @@ struct LogLine: Sendable {
     /// Opt-in Solo Drive (SFR-026). Only this typed projection can put speed values in the monitor file.
     static func driveCapture(ts: String, record: DriveCaptureRecord) -> LogLine {
         let event: String
+        var kind = "driveCapture"
         var fields: [(String, Value?)] = []
         switch record.event {
         case .start:
@@ -170,6 +171,29 @@ struct LogLine: Sendable {
             case .failure(let reason): fields += resultFields("Failure", reason)
             case .notSent(let reason): fields += resultFields("NotSent", reason)
             }
+        case .probeStart(let firmware):
+            kind = "driveProbe"
+            event = "start"
+            if !firmware.isEmpty, DriveProbeFirmware.isValid(firmware) { fields.append(("firmware", .string(firmware))) }
+        case .probeSample(let compressed, let elapsedMs, let durationMs, let reading):
+            kind = "driveProbe"
+            event = "sample"
+            fields = [("requestFlags", .int(compressed ? 18 : 2)), ("elapsedMs", .int(elapsedMs)),
+                      ("durationMs", .int(durationMs)), ("outcome", .string(reading.outcome)),
+                      ("wrapper", .string(reading.wrapper)), ("replyFlags", reading.replyFlags.map(Value.int)),
+                      ("payloadBytes", reading.payloadBytes.map(Value.int)), ("decodedBytes", reading.decodedBytes.map(Value.int)),
+                      ("unverifiedMtuFaults", .int(reading.unverifiedMtuFaults))]
+        case .probeSummary(let compressed, let elapsedMs, let arm, let reason):
+            kind = "driveProbe"
+            event = "summary"
+            let gaps = arm.gaps(elapsedMs: elapsedMs)
+            fields = [("reason", .string(reason.rawValue)), ("requestFlags", .int(compressed ? 18 : 2)),
+                      ("elapsedMs", .int(elapsedMs)), ("attempts", .int(arm.attempts)), ("completed", .int(arm.completed)),
+                      ("successes", .int(arm.successes)), ("plainSuccesses", .int(arm.plainSuccesses)),
+                      ("compressedSuccesses", .int(arm.compressedSuccesses)), ("timeouts", .int(arm.timeouts)),
+                      ("authenticatedMtuFaults", .int(arm.authenticatedMtuFaults)), ("unverifiedMtuFaults", .int(arm.unverifiedMtuFaults)),
+                      ("longestGapMs", gaps.longestMs.map(Value.int)), ("leadingGapMs", gaps.leadingMs.map(Value.int)),
+                      ("trailingGapMs", gaps.trailingMs.map(Value.int)), ("noSuccessWindowMs", gaps.noSuccessMs.map(Value.int))]
         case .pause(let reason):
             event = "pause"
             fields = [("reason", .string(reason.rawValue))]
@@ -183,7 +207,7 @@ struct LogLine: Sendable {
                 ("driveAttempts", .int(driveAttempts)),
             ]
         }
-        return make(ts, "driveCapture", [
+        return make(ts, kind, [
             ("event", .string(event)), ("runId", .string(record.runID.uuidString)), ("route", .string(record.route.rawValue)),
         ] + fields)
     }

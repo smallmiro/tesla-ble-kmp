@@ -876,6 +876,14 @@ final class LiveStateLink: StateLink, DriveCaptureLink, @unchecked Sendable {
         await fetch(category) { StateFields.extract(category, from: $0) }
     }
 
+    /// Experimental probe documented in 14-lib-reading-state A8. The link belongs to one retained VehicleBox.
+    func probeDrive(compressed: Bool) async throws -> DriveProbeReading {
+        let report = try await StateQueries.shared.probeDrive(vehicle: box.vehicle, requestCompression: compressed, timeout: nil)
+        return DriveProbeReading(outcome: report.outcome, wrapper: report.wrapper, replyFlags: Int(report.replyFlags),
+                                payloadBytes: Int(report.payloadBytes), decodedBytes: Int(report.decodedBytes),
+                                unverifiedMtuFaults: Int(report.unverifiedMtuFaults))
+    }
+
     func readDrive() async -> DriveCaptureFetch {
         await fetch(.drive) { data in
             let drive = data.drive_state
