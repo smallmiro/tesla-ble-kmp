@@ -327,6 +327,19 @@ case_beta_from_reviewed_branch() {
   grep -q 'exact:' "$T/gh/notes" || fail_case "expected exact-version installation"
 }
 
+case_beta_rejects_deleted_source_branch() {
+  git push -q origin HEAD:refs/heads/retired
+  git fetch -q origin
+  git --git-dir="$T/remote.git" update-ref -d refs/heads/retired
+  # A non-pruning fetch retains this remote-tracking ref after deletion on the server.
+  git show-ref --verify --quiet refs/remotes/origin/retired
+  snapshot
+  run prepare.sh 1.1.0-beta.1 --from retired
+  expect_exit 1
+  expect_out "origin/retired is missing"
+  expect_no_side_effects
+}
+
 case_beta_rejects_unpublished_source() {
   echo "unpublished change" >> README.md
   git commit -qam "feat: only local"
@@ -790,6 +803,7 @@ START="$(date +%s)"
 for name in \
   beta_from_reviewed_branch \
   beta_rejects_unpublished_source \
+  beta_rejects_deleted_source_branch \
   prepare_rejects_bad_version \
   prepare_rejects_dirty_tree \
   publish_rejects_head_not_origin_main \

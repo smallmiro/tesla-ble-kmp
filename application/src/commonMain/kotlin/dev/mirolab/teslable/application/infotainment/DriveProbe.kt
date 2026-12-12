@@ -67,6 +67,8 @@ internal suspend fun runDriveProbe(
                 dispatcher
                     .send(request, AuthMethod.GCM, lifetime, observation) { afterSend(true) }
                     .valueOr { return@withAttemptTimeout it.toResult() }
+            // A successful send has completed its write even if the transport omitted its callback.
+            afterSend(true)
             val reply = pending.use { it.receive() }
             VehicleResult.Success(inspectDriveReply(reply, requestCompression, inflate, observation.snapshot.unverifiedMtuFaults))
         }
@@ -75,6 +77,7 @@ internal suspend fun runDriveProbe(
         val outcome =
             when {
                 error !is VehicleError.Timeout -> "error"
+                !error.afterSend -> "timeout-before-send"
                 observed.unverifiedMtuFaults > 0 -> "timeout-unverified-mtu"
                 observed.observed -> "timeout-observed"
                 else -> "timeout-no-response"
