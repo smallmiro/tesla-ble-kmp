@@ -50,14 +50,18 @@ release_fields() {
   python3 -I -c '
 import json
 import sys
+from pathlib import Path
 
 d = json.load(sys.stdin)
-body = d.get("body") or ""
+body = (d.get("body") or "").replace("\r\n", "\n")
 notes_ok = "## Installation" in body and "## Real-vehicle check pending: #118" in body
+version_notes = Path(sys.argv[2])
+if version_notes.is_file():
+    notes_ok = notes_ok and version_notes.read_text(encoding="utf-8").strip() in body
 states = [a.get("state") or "unknown" for a in d.get("assets") or [] if a.get("name") == sys.argv[1]]
 print(int(bool(d.get("isDraft"))), int(bool(d.get("isPrerelease"))), int(bool(d.get("isImmutable"))), int(notes_ok),
       states[0] if states else "none")
-' "$ZIP_NAME"
+' "$ZIP_NAME" "$ROOT/tools/release/notes/$version.md"
 }
 
 REL_EXISTS=0 REL_DRAFT=0 REL_PRERELEASE=0 REL_IMMUTABLE=0 REL_NOTES_OK=0 ASSET_STATE=none
@@ -100,20 +104,8 @@ In Xcode select **Exact Version**. In XcodeGen set \`exactVersion: "$version"\`.
 .package(url: "$REPO_URL", exact: "$version")
 \`\`\`
 EOF
-    if [ -f "$ROOT/tools/release/notes/$version.md" ]; then
-      cat "$ROOT/tools/release/notes/$version.md" >> "$1"
-    fi
-    cat >> "$1" <<EOF
-
-## Real-vehicle check pending: #118
-
-See [the vehicle validation checklist]($REPO_URL/issues/118) for outstanding checks.
-
-SwiftPM SHA-256: \`$checksum\`.
-EOF
-    return
-  fi
-  sed -e "s|@VERSION@|$version|g" -e "s|@TAG@|$tag|g" -e "s|@REPO_URL@|$REPO_URL|g" -e "s|@CHECKSUM@|$checksum|g" > "$1" << 'NOTES'
+  else
+    sed -e "s|@VERSION@|$version|g" -e "s|@TAG@|$tag|g" -e "s|@REPO_URL@|$REPO_URL|g" > "$1" << 'NOTES'
 Teslable @VERSION@ for iOS: a Swift package (static XCFramework) that talks to Tesla vehicles over Bluetooth LE, with no server.
 
 ## Installation
@@ -127,15 +119,21 @@ In Xcode choose **File > Add Package Dependencies...**, enter `@REPO_URL@`, pick
 - iOS 16 or later. The simulator slice is arm64 only (Apple Silicon Mac).
 - CocoaPods is not supported. Android: build from source for now (Maven Central comes later).
 - Installation guide: @REPO_URL@/blob/@TAG@/documents/md/11-lib-overview.md#installation
+NOTES
+  fi
+  if [ -f "$ROOT/tools/release/notes/$version.md" ]; then
+    cat "$ROOT/tools/release/notes/$version.md" >> "$1"
+  fi
+  cat >> "$1" <<EOF
 
 ## Real-vehicle check pending: #118
 
-Some features pass the fake-vehicle tests but are not confirmed on a real car yet, notably the Infotainment commands and `getState`. The checklist is @REPO_URL@/issues/118. Android has not been checked on a real device yet.
+Android real-device verification is still pending. See [the vehicle validation checklist]($REPO_URL/issues/118) for outstanding checks.
 
 ## Checksum
 
-SwiftPM checksum of `Teslable.xcframework.zip`: `@CHECKSUM@`
-NOTES
+SwiftPM checksum of \`$ZIP_NAME\`: \`$checksum\`
+EOF
 }
 
 # 게시 직후에는 공개 URL 이 잠시 404 일 수 있다. curl --retry 는 404 를 다시 받지 않으므로 정한 횟수만큼 새 파일로 다시 받는다.
@@ -268,9 +266,8 @@ if [ "$REL_EXISTS" -eq 0 ]; then
     die "gh release create $tag failed (see above); run publish.sh again, finished steps are skipped"
   release_state
   [ "$REL_EXISTS" -eq 1 ] || die "gh release create $tag returned, but gh release view does not find the release"
-elif [ "$REL_NOTES_OK" -eq 0 ]; then
-  die "release $tag exists, but its notes lack the '## Installation' and '## Real-vehicle check pending: #118' sections, so publish.sh did not make it: fix its notes or delete it, then run again"
 fi
+[ "$REL_NOTES_OK" -eq 1 ] || die "release $tag notes lack required sections or the version-specific release text: fix its notes and run publish.sh again"
 
 if [ "$beta" -eq 1 ] && [ "$REL_DRAFT" -eq 0 ] && [ "$REL_PRERELEASE" -eq 0 ]; then
   die "expected a prerelease, found an existing public full release for $tag"

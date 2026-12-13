@@ -542,6 +542,35 @@ refs/tags/v$VERSION" ] || fail_case "publish.sh pushed more than the tag" "$(cd 
   [ "$(cat "build/release/v$VERSION/verified")" = "$head $(checksum_of "$KEPT")" ] || fail_case "the gate record is missing"
 }
 
+prepare_stable_with_notes() {
+  local version="$1"
+  mkdir -p tools/release/notes
+  echo 'Changes in ordinary DRIVE telemetry' > "tools/release/notes/$version.md"
+  git add tools/release/notes
+  git commit -qm "docs: release changes"
+  prepared_main "$version"
+  export RELEASE_TEST_ASSET_URL="$REPO_URL/releases/download/v$version/Teslable.xcframework.zip"
+}
+
+case_publish_includes_stable_version_notes() {
+  local version=1.1.0
+  prepare_stable_with_notes "$version"
+  run publish.sh "$version"
+  expect_exit 0
+  grep -qF 'Changes in ordinary DRIVE telemetry' "$T/gh/notes" || fail_case "stable release omitted its version notes"
+  grep -qF 'Android real-device verification is still pending' "$T/gh/notes" || fail_case "missing Android device status"
+}
+
+case_publish_checks_version_notes_when_resuming_draft() {
+  local version=1.1.0
+  prepare_stable_with_notes "$version"
+  release_with_our_notes draft
+  run publish.sh "$version"
+  expect_exit 1
+  expect_out "notes lack"
+  [ -f "$T/gh/draft" ] && [ ! -f "$T/gh/asset" ] || fail_case "published or uploaded with incomplete release notes"
+}
+
 case_publish_resumes_a_draft_without_its_zip() {
   local head
   prepared_main
@@ -742,6 +771,37 @@ case_publish_rejects_a_hand_edited_package_swift() {
 
 real_consumer_check() { cp "$HERE/check-consumer-ios.sh" tools/release/check-consumer-ios.sh; }
 
+case_consumer_selects_tests_for_released_apis() {
+  real_consumer_check
+  local consumer=tools/release/consumer-ios version expected
+  mkdir -p "$consumer/LocalTeslable/Tests" "$T/bin"
+  touch "$consumer/project.yml" "$consumer/LocalTeslable/Tests/StateQueryConsumerTests.swift" \
+    "$consumer/LocalTeslable/Tests/DriveCompressionConsumerTests.swift"
+  cat > "$T/bin/xcodegen" <<'SH'
+#!/usr/bin/env bash
+names=""
+for file in LocalTeslable/Tests/*.swift; do
+  [ ! -f "$file" ] || names="$names ${file##*/}"
+done
+echo "sources: ${names# }"
+exit 1
+SH
+  chmod +x "$T/bin/xcodegen"
+  export PATH="$T/bin:$PATH"
+  while IFS='|' read -r version expected; do
+    git -C "$T/remote.git" tag "v$version" main
+    run check-consumer-ios.sh --remote "$version"
+    expect_exit 1
+    grep -Fxq "sources: $expected" <<< "$OUT" || fail_case "wrong Swift tests for $version" "$OUT"
+  done <<'CASES'
+1.0.9|
+1.1.0-beta.1|StateQueryConsumerTests.swift
+1.1.0-beta.2|DriveCompressionConsumerTests.swift StateQueryConsumerTests.swift
+1.1.0|DriveCompressionConsumerTests.swift StateQueryConsumerTests.swift
+2.0.0|DriveCompressionConsumerTests.swift StateQueryConsumerTests.swift
+CASES
+}
+
 case_consumer_check_takes_only_versions_publish_takes() {
   # publish.sh 가 거절하는 버전(prerelease, 빌드 메타데이터, 앞자리 0, v 접두어)은 --remote 로도 검사하지 않는다
   real_consumer_check
@@ -817,6 +877,8 @@ for name in \
   prepare_keeps_an_earlier_prepared_zip \
   prepare_rejects_a_release_branch_with_commits \
   publish_happy_path \
+  publish_includes_stable_version_notes \
+  publish_checks_version_notes_when_resuming_draft \
   publish_resumes_a_draft_without_its_zip \
   publish_finishes_a_draft_release \
   publish_promotes_a_prerelease \
@@ -830,6 +892,7 @@ for name in \
   publish_rejects_source_changed_after_prepare \
   publish_rejects_a_hand_edited_package_swift \
   consumer_check_takes_only_versions_publish_takes \
+  consumer_selects_tests_for_released_apis \
   consumer_check_looks_for_the_tag_in_the_release_repository \
   gitignore_covers_release_and_swiftpm_output; do
   run_case "$name"

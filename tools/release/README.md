@@ -10,7 +10,7 @@ The iOS library ships as a static `Teslable.xcframework` in a zip attached to a 
 | File | What it does |
 |---|---|
 | `build-xcframework.sh` | Full release build of `Teslable.xcframework`, checks (slices, iOS 16, Swift interface, static, an absolute Kotlin compile unit name, no build-machine paths), then `build/release/Teslable.xcframework.zip` and its `.sha256` (`swift package compute-checksum`). Every run gives a new checksum. |
-| `check-consumer-ios.sh` | Builds an isolated SwiftPM consumer app for iPhone, archives its Release build with Kotlin debug info and runs simulator tests. The local framework and beta.2 run six tests, beta.1 runs five and 1.0.0 runs the four shared tests. Run with `--no-build` to use an existing local XCFramework or `--remote <version>` to resolve a published package. |
+| `check-consumer-ios.sh` | Builds an isolated SwiftPM consumer app for iPhone, archives its Release build with Kotlin debug info and runs simulator tests. The local framework and releases from 1.1.0-beta.2 run six tests, including the DRIVE compression API. Version 1.1.0-beta.1 runs five, and 1.0.x runs four. Run with `--no-build` to use an existing local XCFramework or `--remote <version>` to resolve a published package. |
 | `prepare.sh <version>` | Release phase 1: a branch with one commit that writes `Package.swift`. |
 | `publish.sh <version>` | Release phase 2: tag, GitHub Release, remote checks. |
 | `release-lib.sh` | Values and functions shared by `prepare.sh` and `publish.sh` (sourced, not run). `check-consumer-ios.sh` takes the repository URL and the `X.Y.Z` version check from it too. |
@@ -81,7 +81,7 @@ changed since the zip was built (only `Package.swift` may differ). Then it:
 2. creates the annotated tag `v1.0.0` and pushes only the tag (`main` is never pushed);
 3. creates the GitHub Release as a draft, uploads the zip, downloads it again to check the checksum, and only then
    publishes it as a full release (not a prerelease). The release notes have an Installation section and the section
-   "Real-vehicle check pending: #118";
+   "Real-vehicle check pending: #118". Add version-specific changes and usage to `notes/<version>.md` before preparation;
 4. downloads the zip from the URL in `Package.swift` and checks the checksum again;
 5. runs `check-consumer-ios.sh --remote 1.0.0` against the published package.
 
@@ -104,7 +104,7 @@ and never reuse that version for different bytes: a new zip needs a new version.
 | draft or prerelease made by `publish.sh` | the zip is uploaded or checked, then the release is published as a full release |
 | release asset with another checksum | stops without touching it. Delete it (`gh release delete-asset v<version> Teslable.xcframework.zip --repo smallmiro/tesla-ble-kmp`) and run again |
 | immutable release (GitHub setting) without the right asset | stops: that version cannot be fixed. Prepare and publish a new version |
-| release whose notes lack the two sections (not made by `publish.sh`) | stops: fix the notes or delete the release |
+| release whose notes lack the two required sections or the contents of its `notes/<version>.md` | stops before uploading or publishing the draft. Restore the missing notes and run the command again. |
 
 ### When a check refuses
 

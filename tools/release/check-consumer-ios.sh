@@ -78,15 +78,16 @@ if [ -n "$remote_version" ]; then
   # LocalTeslable 은 build/release/ 상대 경로를 쓰므로 복사하지 않는다. 생성물과 숨김 폴더도 복사하지 않는다.
   ( cd "$CONSUMER_SRC" && tar -cf - --exclude LocalTeslable --exclude '*.xcodeproj' --exclude '.build' --exclude '.swiftpm' --exclude DerivedData . ) |
     ( cd "$project_dir" && tar -xf - )
-  expected_tests=4
-  if is_beta_version "$remote_version"; then
-    beta_tests="$project_dir/LocalTeslable/Tests"
-    mkdir -p "$beta_tests"
-    cp "$CONSUMER_SRC/LocalTeslable/Tests/StateQueryConsumerTests.swift" "$beta_tests/"
-    expected_tests=5
-    if [ "$remote_version" != "1.1.0-beta.1" ]; then
-      cp "$CONSUMER_SRC/LocalTeslable/Tests/DriveCompressionConsumerTests.swift" "$beta_tests/"
-      expected_tests=6
+  case "$remote_version" in
+    0.* | 1.0.*) expected_tests=4 ;;
+    1.1.0-beta.1) expected_tests=5 ;;
+  esac
+  if [ "$expected_tests" -ge 5 ]; then
+    api_tests="$project_dir/LocalTeslable/Tests"
+    mkdir -p "$api_tests"
+    cp "$CONSUMER_SRC/LocalTeslable/Tests/StateQueryConsumerTests.swift" "$api_tests/"
+    if [ "$expected_tests" -ge 6 ]; then
+      cp "$CONSUMER_SRC/LocalTeslable/Tests/DriveCompressionConsumerTests.swift" "$api_tests/"
     fi
   fi
   cat > "$project_dir/packages.yml" <<YML
