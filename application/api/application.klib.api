@@ -6,6 +6,19 @@
 // - Show declarations: true
 
 // Library unique name: <tesla-ble-kmp:application>
+final enum class dev.mirolab.teslable.application.infotainment/StatePayloadFailure : kotlin/Enum<dev.mirolab.teslable.application.infotainment/StatePayloadFailure> { // dev.mirolab.teslable.application.infotainment/StatePayloadFailure|null[0]
+    enum entry INVALID_RESPONSE // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.INVALID_RESPONSE|null[0]
+    enum entry INVALID_ZLIB // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.INVALID_ZLIB|null[0]
+    enum entry SIZE_LIMIT // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.SIZE_LIMIT|null[0]
+    enum entry UNEXPECTED_COMPRESSION // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.UNEXPECTED_COMPRESSION|null[0]
+
+    final val entries // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<dev.mirolab.teslable.application.infotainment/StatePayloadFailure> // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): dev.mirolab.teslable.application.infotainment/StatePayloadFailure // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<dev.mirolab.teslable.application.infotainment/StatePayloadFailure> // dev.mirolab.teslable.application.infotainment/StatePayloadFailure.values|values#static(){}[0]
+}
+
 sealed interface dev.mirolab.teslable.application.dispatcher/SessionEvent { // dev.mirolab.teslable.application.dispatcher/SessionEvent|null[0]
     final class StaleCache : dev.mirolab.teslable.application.dispatcher/SessionEvent { // dev.mirolab.teslable.application.dispatcher/SessionEvent.StaleCache|null[0]
         constructor <init>(com.tesla.generated.universalmessage/Domain) // dev.mirolab.teslable.application.dispatcher/SessionEvent.StaleCache.<init>|<init>(com.tesla.generated.universalmessage.Domain){}[0]
@@ -190,6 +203,7 @@ final class dev.mirolab.teslable.application.infotainment/InfotainmentCommands {
     final suspend fun enableValetMode(kotlin/String, kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.enableValetMode|enableValetMode(kotlin.String;kotlin.time.Duration){}[0]
     final suspend fun execute(com.tesla.generated.carserver.server/Action, kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<com.tesla.generated.carserver.server/Response> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.execute|execute(com.tesla.generated.carserver.server.Action;kotlin.time.Duration){}[0]
     final suspend fun flashLights(kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.flashLights|flashLights(kotlin.time.Duration){}[0]
+    final suspend fun getDriveStateCompressed(kotlin.time/Duration, kotlin/Function2<kotlin/ByteArray, kotlin/Int, dev.mirolab.teslable.application.infotainment/ProbeInflation>): dev.mirolab.teslable.application.infotainment/ObservedStateQuery // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.getDriveStateCompressed|getDriveStateCompressed(kotlin.time.Duration;kotlin.Function2<kotlin.ByteArray,kotlin.Int,dev.mirolab.teslable.application.infotainment.ProbeInflation>){}[0]
     final suspend fun getState(dev.mirolab.teslable.model/StateCategory, kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<com.tesla.generated.carserver.vehicle/VehicleData> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.getState|getState(dev.mirolab.teslable.model.StateCategory;kotlin.time.Duration){}[0]
     final suspend fun getStateObserved(dev.mirolab.teslable.model/StateCategory, kotlin.time/Duration): dev.mirolab.teslable.application.infotainment/ObservedStateQuery // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.getStateObserved|getStateObserved(dev.mirolab.teslable.model.StateCategory;kotlin.time.Duration){}[0]
     final suspend fun honkHorn(kotlin.time/Duration = ...): dev.mirolab.teslable.model/VehicleResult<kotlin/Unit> // dev.mirolab.teslable.application.infotainment/InfotainmentCommands.honkHorn|honkHorn(kotlin.time.Duration){}[0]
@@ -229,6 +243,8 @@ final class dev.mirolab.teslable.application.infotainment/InfotainmentCommands {
 }
 
 final class dev.mirolab.teslable.application.infotainment/ObservedStateQuery { // dev.mirolab.teslable.application.infotainment/ObservedStateQuery|null[0]
+    final val decodingFailure // dev.mirolab.teslable.application.infotainment/ObservedStateQuery.decodingFailure|{}decodingFailure[0]
+        final fun <get-decodingFailure>(): dev.mirolab.teslable.application.infotainment/StatePayloadFailure? // dev.mirolab.teslable.application.infotainment/ObservedStateQuery.decodingFailure.<get-decodingFailure>|<get-decodingFailure>(){}[0]
     final val observedResponse // dev.mirolab.teslable.application.infotainment/ObservedStateQuery.observedResponse|{}observedResponse[0]
         final fun <get-observedResponse>(): kotlin/Boolean // dev.mirolab.teslable.application.infotainment/ObservedStateQuery.observedResponse.<get-observedResponse>|<get-observedResponse>(){}[0]
     final val result // dev.mirolab.teslable.application.infotainment/ObservedStateQuery.result|{}result[0]

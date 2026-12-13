@@ -157,18 +157,19 @@
 <tr><td><code>Unavailable</code></td><td>SDK が外部の <code>Vehicle</code> 実装に取得を一度委譲し、その実装でタイムアウトが発生しました。</td></tr>
 </tbody>
 </table>
-<p>Android の組み込み暗号プロバイダーはタグの不一致を識別できます。現在の iOS プロバイダーは複数の失敗をまとめて扱うため、該当する応答は <code>OtherResponseObserved</code> に含まれます。送信前の <code>NoSession</code> では観測値は null です。再試行の判断には通常の取得結果を使ってください。未検証のサイズエラーコードからは、タイムアウトの原因や交渉済みの ATT MTU を特定できません。このコードを根拠に、車両の起動、再接続、キー登録、セッションのリセットを自動実行しないでください。応答圧縮 (FR-107) は実装予定です。</p>
+<p>Android の組み込み暗号プロバイダーはタグの不一致を識別できます。現在の iOS プロバイダーは複数の失敗をまとめて扱うため、該当する応答は <code>OtherResponseObserved</code> に含まれます。送信前の <code>NoSession</code> では観測値は null です。再試行の判断には通常の取得結果を使ってください。未検証のサイズエラーコードからは、タイムアウトの原因や交渉済みの ATT MTU を特定できません。このコードを根拠に、車両の起動、再接続、キー登録、セッションのリセットを自動実行しないでください。</p>
+<p>DRIVE のペイロードを受け付けられない場合は、<code>report.compressionFailure</code> で <code>UNEXPECTED_COMPRESSION</code>、<code>INVALID_ZLIB</code>、<code>SIZE_LIMIT</code>、<code>INVALID_RESPONSE</code> のどれに該当するかを <code>BadResponse</code> と併せて確認できます。外部の車両実装で圧縮を明示的に有効にした DRIVE 取得は、送信前に <code>Failure(InvalidArgument)</code> と <code>UNSUPPORTED_VEHICLE</code> を返します。デコードに失敗すると、その呼び出しは終了します。<a href="14-lib-reading-state.html#sec-drive-compression">圧縮の設定</a></p>
 
 <h3 id="sec-size-limit"><code>getState</code> の応答サイズ上限</h3>
-<p>応答がサイズ上限を超えると、車両はデータを送りません。実車で観測された最大の応答は約 453 バイトで、仕様ではなく観測値です。<code>getState()</code> は <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code> を返し、アプリが応答を小さくする方法はありません。</p>
+<p>車両は応答がサイズ上限を超えたことを報告する場合があります。SDK がこのエラーを受け付けると、<code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code> を返します。ある実車記録で観測された最大のフレームは 453 バイトでした。車両のペイロード上限と接続時に交渉した ATT MTU は別の値です。DRIVE 取得時にはアプリから圧縮応答を要求できます。</p>
 <p>最も起きやすいのは <code>Drive</code> です。目的地の名前が長いほど頻繁になり、数十秒間失敗したという報告や、Model S/X のあるビルド（<code>2026.27.6.15</code>、韓国）では経路がなくてもほぼ常に失敗するという報告があります。</p>
-<p>ライブラリはリクエストを再送しません。このエラーのためにセッションを消したり、再接続したり、車両を起こしたりはしません。応答に付いてきたセッション情報は、いつもどおり適用されます。このエラーは、車両がいなくなった、またはスリープしたという意味ではありません。最後の値を経過時間とともに保持し、古くなりすぎたら取得不可と表示し、短い間隔で繰り返し再試行しないでください。リアルタイムの速度は保証されず、ファームウェアごとの動作は実車では確認されていません (#118)。</p>
+<p>ライブラリはリクエストを再送しません。このエラーのためにセッションを消したり、再接続したり、車両を起こしたりはしません。応答に付いてきたセッション情報は、いつもどおり適用されます。このエラーは、車両がいなくなった、またはスリープしたという意味ではありません。最後の値を経過時間とともに保持し、古くなりすぎたら取得不可と表示し、短い間隔で繰り返し再試行しないでください。リアルタイムの速度を取得するには、利用可能な応答を受信する必要があります。ファームウェア 2026.38.3.2 を搭載した車両は、比較試験で圧縮 DRIVE 応答を返しました。受信中断中の復旧効果はまだ測定できていません (#118)。</p>
 <p><strong>実車の証拠 (有力、自分の <code>getState</code> ではありません):</strong> あるセッションで、別の Bluetooth クライアントへの応答がこちらのリンクに届き (<a href="14-lib-reading-state.html#sec-b-catalogue">14、B3.5</a>)、インフォテインメントのフレーム 1690 個のうち 132 個が <code>MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED</code> でした。ペイロードのない 106 バイトのフレームで、エラーは平文の <code>signedMessageStatus</code> にありました。132 個すべてが 1 つの接続の約 11 分間に集中し、1 個か 2 個ずつ続き、その多くの直後に <code>session_info</code> の応答が届きました。次の接続には 1 個もありません。そのセッションの最大フレームは 453 バイト (暗号文 350 バイト) でした。クライアントの要求は見えず、ペイロードも暗号化されているので、何を問い合わせたかは不明です。</p>
 
 <h3 id="sec-authenticity">応答の真正性</h3>
 <div class="callout warn">
 <strong><code>getState</code> に基づいて安全に関わる判断をしないでください</strong>
-<p>Go 原本と同様に、ライブラリは平文の応答を受け入れます。2024.38 より前のファームウェアは応答を暗号化しないためです (<code>vehicle-command/pkg/protocol/protocol.md:751</code>)。平文の応答には認証タグがないため、BLE 接続上の第三者が読み取りデータを偽造できます。<code>vehicleStatus()</code> と <code>vehicle.events</code> も設計上は認証のない平文で、同じ扱いです (<a href="14-lib-reading-state.html#sec-a-transport">14、A1</a>、<a href="14-lib-reading-state.html#sec-b-wire">B1</a>)。平文の経路にはドメインの確認がないためコマンド応答も例外ではなく、偽造された平文の VCSEC 応答を受け取ると、車両が実行していなくても <code>lock()</code> などのコマンドが <code>Success</code> を返すことがあります。未実装の予定事項(ADR-0015): 認証付きコマンドは検証済みの暗号化応答がなければ成功しなくなり、2024.38 より前のファームウェアはサポートされなくなります。</p>
+<p>DRIVE 圧縮を有効にすると、SDK は検証済みの暗号化応答だけを受け付けます。既定の経路では Go 原本と同様に、ライブラリは平文の応答を受け入れます。2024.38 より前のファームウェアは応答を暗号化しないためです (<code>vehicle-command/pkg/protocol/protocol.md:751</code>)。平文の応答には認証タグがないため、BLE 接続上の第三者が読み取りデータを偽造できます。<code>vehicleStatus()</code> と <code>vehicle.events</code> も設計上は認証のない平文で、同じ扱いです (<a href="14-lib-reading-state.html#sec-a-transport">14、A1</a>、<a href="14-lib-reading-state.html#sec-b-wire">B1</a>)。平文の経路にはドメインの確認がないためコマンド応答も例外ではなく、偽造された平文の VCSEC 応答を受け取ると、車両が実行していなくても <code>lock()</code> などのコマンドが <code>Success</code> を返すことがあります。未実装の予定事項(ADR-0015): 認証付きコマンドは検証済みの暗号化応答がなければ成功しなくなり、2024.38 より前のファームウェアはサポートされなくなります。</p>
 </div>
 
 <h2 id="sec-transport">Bluetooth とキーストアのエラー</h2>

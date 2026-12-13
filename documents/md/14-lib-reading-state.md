@@ -285,11 +285,11 @@ suspend fun getState(category: StateCategory, timeout: Duration? = null): Vehicl
 
 | Item | Value |
 |---|---|
-| Auth | AES-GCM over the Infotainment session, with `flags` = 2 (`FLAG_ENCRYPT_RESPONSE`). Needs an enrolled key |
+| Auth | AES-GCM over the Infotainment session. Default request flags are `0x02`. An opted-in DRIVE read uses `0x12`. Needs an enrolled key |
 | Domain | `DOMAIN_INFOTAINMENT`; the reply is matched by `request_uuid` |
 | Request payload | `CarServer.Action{vehicleAction{getVehicleData{selector}}}` with exactly one selector (A8.1). `CHARGE` is hex `12040a021200` |
 | Requests | One category per request. There is no combined query |
-| Terminal rule | The first reply |
+| Terminal rule | The first usable reply. With DRIVE compression enabled this requires GCM verification and acceptance by the replay window for this request |
 | Reply | `CarServer.Response.vehicleData`, returned unchanged as the Wire generated type `com.tesla.generated.carserver.vehicle.VehicleData` |
 | Timeout | `timeout = null` uses `commandTimeout` (5 s) |
 | Retries | `16-lib-errors.md` §Retries and timeouts: temporary errors from the vehicle are retried inside `timeout` with a new counter, nonce and `expires_at`, and a temporary write error writes the same bytes again; `Uncertain` is never resent. Unlike a command, a read keeps this retry after a failed write too: running it twice changes nothing |
@@ -324,11 +324,39 @@ and flags are `-1`. `outcome == "drive"` requires a recognizable DRIVE field in 
 post-write timeouts. A matching reply can arrive while the write acknowledgement is pending. A timeout
 then carries the observation, with flags and sizes still unavailable.
 A compressed reply requires the opt-in, a single RFC 1950 stream with a valid checksum, at most
-1,024 input bytes and 16,384 output bytes. These limits apply to the probe. Each report includes
+1,024 input bytes and 16,384 output bytes. Each report includes
 `unverifiedMtuFaults`, the count of correlated GCM verification failures that reported fault 25. This
-probe count includes failures whose provider cannot identify a tag mismatch. Firmware support and
-the compressed wrapper await the on-vehicle comparison. Regular `getState` and control requests keep
-their existing flags.
+probe count includes failures whose provider cannot identify a tag mismatch.
+
+**DRIVE response compression for telemetry (FR-107).** An SDK-created `Vehicle` starts with compression off. Apply the app's saved preference after each connection. The setter returns `true` when the local vehicle implementation accepts the setting. It sends no request. A subsequent `getState(DRIVE)` or `StateQueries.read` snapshots it once for the read and its retries. Other categories, VCSEC and control commands use their normal flags.
+
+For an **Automatic** preference, start the Infotainment session, then use the same `Vehicle` for detection and regular reads:
+
+```swift
+let mode = try await StateQueries.shared.detectDriveCompression(vehicle: vehicle, timeout: nil)
+let result = try await vehicle.getState(category: .drive, timeout: nil)
+```
+
+`detectDriveCompression` runs one ordinary-format probe followed by one compression-requesting probe on that link. Each has the supplied timeout, or the configured command timeout when null. A baseline timeout still allows the second probe. Only a verified DRIVE reply to the second probe with the observed `CarServer.Response` wrapper decides the setting. The SDK applies `ENABLED` for a compressed reply and `DISABLED` for an uncompressed one. An inconclusive result (`INCONCLUSIVE`) preserves the current setting and allows another test. An open link without an Infotainment session yields `NO_SESSION` before sending. A closed or unsupported vehicle yields `UNAVAILABLE`. A manual change during detection takes precedence (`SUPERSEDED`). Cancellation propagates. A conclusive decision is reused only for this connection. Reapplying Automatic after a manual change uses the cached decision.
+
+For an explicit **On** or **Off** preference:
+
+```swift
+let applied = StateQueries.shared.setDriveCompression(vehicle: vehicle, enabled: enabled)
+let result = try await vehicle.getState(category: .drive, timeout: nil)
+```
+
+To override the connection setting for one call, use immutable `StateQueryOptions`. In Swift use `StateQueryOptions.companion.create(timeout: nil).withDriveCompression(enabled: enabled)`. In Kotlin:
+
+```kotlin
+val options = StateQueryOptions.create().withDriveCompression(enabled)
+val report = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+val result = report.result // VehicleResult<VehicleData>
+```
+
+An enabled read accepts authenticated compressed and uncompressed responses on the same connection. The SDK checks GCM with the received flags and applies replay protection before inspecting bit `0x08`. A compressed payload must contain one complete RFC 1950 stream, within 1,024 input and 16,384 output bytes. The result contains the original `CarServer.Response.vehicleData` with all its optional fields. Read `report.compressionFailure` for a rejected format or an unsupported external vehicle implementation. See [state query errors](16-lib-errors.md#state-query-timeout-observations).
+
+The SDK does not receive an installed firmware version or a compression capability in the BLE session handshake. `SoftwareUpdateState.version` describes an update. A minimum firmware for compression is unknown. On iOS with firmware `2026.38.3.2`, a route-active probe received 30/30 authenticated compressed replies (239–251 bytes) and 30/30 uncompressed controls (325–336 bytes). The effect during a DRIVE outage and on other firmware still requires vehicle testing. [Field report](https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664063579) · [Firmware](https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664078578)
 
 ### A8.1 Categories
 
@@ -438,9 +466,7 @@ can watch `sleepStatus` in `vehicle.events` (`VehicleEvent.Status`, B2).
   did not send is `null`, and `speed = 0` stays 0. Never replace `null` with 0. Repeated fields (`charge_schedules`,
   `precondition_schedules`) are empty lists when absent. Inside nested messages such as `ChargeSchedule`, fields are
   plain proto3 values: absent reads as 0, empty or false.
-- **Check every field you use.** A reply with no `vehicleData` is `Success(VehicleData())`, the same as an empty
-  `vehicleData`, and the two cannot be told apart. Go returns `(nil, nil)` here; the library keeps a non-null result
-  because the app checks each field anyway. Another kind of reply, such as `Ping`, gives the same empty result.
+- **Check every field you use.** On the default path, a missing `vehicleData` field (including a `Ping` reply) returns `Success(VehicleData())`. With DRIVE compression enabled, a missing `vehicleData` field yields `BadResponse` and `INVALID_RESPONSE` for both reply formats. A present, empty `vehicleData` is a valid success in either mode.
 - **The reply is not checked against `category`** (same as Go). Read the field for the category you asked for; a different
   field that arrives is passed through.
 - **`Success` is not proof of a new measurement.** Compare `timestamp` with the previous reply: if it did not move, do not

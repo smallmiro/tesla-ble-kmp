@@ -37,7 +37,7 @@ public class PendingRequest internal constructor(
     @Volatile private var queryObservation: QueryObservation? = null,
 ) : AutoCloseable {
     // Fixed at registration even when the observation retires during receiver replacement.
-    internal val driveProbe = queryObservation?.driveProbe == true
+    internal val queryMode = queryObservation?.mode
     private val channel = Channel<RoutableMessage>(BUFFER_SIZE)
     private val requestHashBytes: ByteArray? = requestHash?.copyOf()
 

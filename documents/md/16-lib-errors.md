@@ -278,13 +278,13 @@ session.
 | `UnverifiedFault` | A matching reply reported `StateQueryReportedFault.RESPONSE_MTU_EXCEEDED` and its authentication tag failed verification. The code is untrusted. `count` includes duplicate qualifying frames across attempts and saturates at `Int.MAX_VALUE`. |
 | `Unavailable` | An external `Vehicle` implementation timed out. The SDK delegated the read once and has no dispatcher observations for it. |
 
-The built-in Android provider distinguishes a tag mismatch. The current iOS provider groups several cryptographic failures, so a matched failure there contributes to `OtherResponseObserved`. A pre-send `NoSession` is a non-timeout result and has a null observation. An unverified size report does not establish the cause of a DRIVE gap or the negotiated ATT MTU. It calls for no automatic wake, reconnect, key enrollment or session reset. Experimental response compression (FR-107) is pending.
+The built-in Android provider distinguishes a tag mismatch. The current iOS provider groups several cryptographic failures, so a matched failure there contributes to `OtherResponseObserved`. A pre-send `NoSession` is a non-timeout result and has a null observation. An unverified size report does not establish the cause of a DRIVE gap or the negotiated ATT MTU. It calls for no automatic wake, reconnect, key enrollment or session reset.
+
+For a rejected DRIVE payload, `report.compressionFailure` can be `UNEXPECTED_COMPRESSION`, `INVALID_ZLIB`, `SIZE_LIMIT` or `INVALID_RESPONSE` alongside the ordinary `BadResponse` result. A read that explicitly requests DRIVE compression on an external `Vehicle` returns `Failure(InvalidArgument)` and `UNSUPPORTED_VEHICLE` before sending. Other reads have a null compression failure. A local decoding error ends the call without a downgrade or resend. [Selecting compression](14-lib-reading-state.md#a8-getstatecategory-infotainment)
 
 ## Response size limit on `getState` (FR-033, #116)
 
-The vehicle returns no data when its reply exceeds a size limit. The largest reply seen on real vehicles is about
-453 bytes; this is an observed value, not a specified one. `getState()` returns
-`Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))`, and the client cannot make the reply smaller.
+The vehicle can report `RESPONSE_MTU_EXCEEDED` when a reply crosses its size limit. An accepted size fault yields `Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))`. One field capture observed frames up to 453 bytes. The vehicle payload limit and negotiated ATT MTU are separate quantities. For DRIVE an app can request a compressed reply.
 
 - It is most likely on `Drive`: a long destination name raises the rate, with reports of failures lasting tens of
   seconds, and of one Model S/X build (`2026.27.6.15`, South Korea) failing almost always even with no route.
@@ -292,7 +292,7 @@ The vehicle returns no data when its reply exceeds a size limit. The largest rep
   fault; session info attached to the reply is still applied as usual. The fault does not mean the vehicle is gone or
   asleep.
 - Apps keep the last value with its age, show "unavailable" when it is too old, and do not retry in a tight loop.
-- Real-time speed is not guaranteed. Behaviour per firmware is not confirmed on a real vehicle (#118).
+- Real-time speed depends on receiving a usable reply. Firmware `2026.38.3.2` returned compressed DRIVE replies during a successful comparison. Recovery during an outage is still unmeasured (#118).
 - **Real-car evidence (Likely, not from our own `getState`):** in one session replies to another BLE client reached our link
   (`14-lib-reading-state.md` B3.5), and 132 of its 1690 Infotainment frames carried `MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED`.
   They were 106-byte frames with no payload and the fault in plaintext `signedMessageStatus`. All 132 fell within about 11
@@ -302,7 +302,7 @@ The vehicle returns no data when its reply exceeds a size limit. The largest rep
 
 ## Reply authenticity
 
-Like the Go original, the library accepts a plaintext reply, because firmware before 2024.38 does not encrypt
+With DRIVE compression enabled, the SDK accepts only a verified encrypted reply. On the default path, like the Go original, the library accepts a plaintext reply, because firmware before 2024.38 does not encrypt
 responses (`vehicle-command/pkg/protocol/protocol.md:751`). A plaintext reply carries no authentication tag, so a party on
 the BLE link could forge read data. **Do not base safety decisions on `getState`.** The same goes for `vehicleStatus()`
 and `vehicle.events`, which are unauthenticated plaintext by design (`14-lib-reading-state.md` A1, B1). Command replies

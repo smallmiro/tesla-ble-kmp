@@ -6,6 +6,35 @@
 // - Show declarations: true
 
 // Library unique name: <tesla-ble-kmp:sdk>
+final enum class dev.mirolab.teslable/DriveCompressionDetection : kotlin/Enum<dev.mirolab.teslable/DriveCompressionDetection> { // dev.mirolab.teslable/DriveCompressionDetection|null[0]
+    enum entry DISABLED // dev.mirolab.teslable/DriveCompressionDetection.DISABLED|null[0]
+    enum entry ENABLED // dev.mirolab.teslable/DriveCompressionDetection.ENABLED|null[0]
+    enum entry INCONCLUSIVE // dev.mirolab.teslable/DriveCompressionDetection.INCONCLUSIVE|null[0]
+    enum entry NO_SESSION // dev.mirolab.teslable/DriveCompressionDetection.NO_SESSION|null[0]
+    enum entry SUPERSEDED // dev.mirolab.teslable/DriveCompressionDetection.SUPERSEDED|null[0]
+    enum entry UNAVAILABLE // dev.mirolab.teslable/DriveCompressionDetection.UNAVAILABLE|null[0]
+
+    final val entries // dev.mirolab.teslable/DriveCompressionDetection.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<dev.mirolab.teslable/DriveCompressionDetection> // dev.mirolab.teslable/DriveCompressionDetection.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): dev.mirolab.teslable/DriveCompressionDetection // dev.mirolab.teslable/DriveCompressionDetection.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<dev.mirolab.teslable/DriveCompressionDetection> // dev.mirolab.teslable/DriveCompressionDetection.values|values#static(){}[0]
+}
+
+final enum class dev.mirolab.teslable/StateQueryCompressionFailure : kotlin/Enum<dev.mirolab.teslable/StateQueryCompressionFailure> { // dev.mirolab.teslable/StateQueryCompressionFailure|null[0]
+    enum entry INVALID_RESPONSE // dev.mirolab.teslable/StateQueryCompressionFailure.INVALID_RESPONSE|null[0]
+    enum entry INVALID_ZLIB // dev.mirolab.teslable/StateQueryCompressionFailure.INVALID_ZLIB|null[0]
+    enum entry SIZE_LIMIT // dev.mirolab.teslable/StateQueryCompressionFailure.SIZE_LIMIT|null[0]
+    enum entry UNEXPECTED_COMPRESSION // dev.mirolab.teslable/StateQueryCompressionFailure.UNEXPECTED_COMPRESSION|null[0]
+    enum entry UNSUPPORTED_VEHICLE // dev.mirolab.teslable/StateQueryCompressionFailure.UNSUPPORTED_VEHICLE|null[0]
+
+    final val entries // dev.mirolab.teslable/StateQueryCompressionFailure.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<dev.mirolab.teslable/StateQueryCompressionFailure> // dev.mirolab.teslable/StateQueryCompressionFailure.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): dev.mirolab.teslable/StateQueryCompressionFailure // dev.mirolab.teslable/StateQueryCompressionFailure.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<dev.mirolab.teslable/StateQueryCompressionFailure> // dev.mirolab.teslable/StateQueryCompressionFailure.values|values#static(){}[0]
+}
+
 final enum class dev.mirolab.teslable/StateQueryReportedFault : kotlin/Enum<dev.mirolab.teslable/StateQueryReportedFault> { // dev.mirolab.teslable/StateQueryReportedFault|null[0]
     enum entry RESPONSE_MTU_EXCEEDED // dev.mirolab.teslable/StateQueryReportedFault.RESPONSE_MTU_EXCEEDED|null[0]
 
@@ -188,12 +217,16 @@ final class dev.mirolab.teslable/StateQueryOptions { // dev.mirolab.teslable/Sta
     final val timeout // dev.mirolab.teslable/StateQueryOptions.timeout|{}timeout[0]
         final fun <get-timeout>(): kotlin.time/Duration? // dev.mirolab.teslable/StateQueryOptions.timeout.<get-timeout>|<get-timeout>(){}[0]
 
+    final fun withDriveCompression(kotlin/Boolean): dev.mirolab.teslable/StateQueryOptions // dev.mirolab.teslable/StateQueryOptions.withDriveCompression|withDriveCompression(kotlin.Boolean){}[0]
+
     final object Companion { // dev.mirolab.teslable/StateQueryOptions.Companion|null[0]
         final fun create(kotlin.time/Duration? = ...): dev.mirolab.teslable/StateQueryOptions // dev.mirolab.teslable/StateQueryOptions.Companion.create|create(kotlin.time.Duration?){}[0]
     }
 }
 
 final class dev.mirolab.teslable/StateQueryReport { // dev.mirolab.teslable/StateQueryReport|null[0]
+    final val compressionFailure // dev.mirolab.teslable/StateQueryReport.compressionFailure|{}compressionFailure[0]
+        final fun <get-compressionFailure>(): dev.mirolab.teslable/StateQueryCompressionFailure? // dev.mirolab.teslable/StateQueryReport.compressionFailure.<get-compressionFailure>|<get-compressionFailure>(){}[0]
     final val result // dev.mirolab.teslable/StateQueryReport.result|{}result[0]
         final fun <get-result>(): dev.mirolab.teslable.model/VehicleResult<com.tesla.generated.carserver.vehicle/VehicleData> // dev.mirolab.teslable/StateQueryReport.result.<get-result>|<get-result>(){}[0]
     final val timeoutObservation // dev.mirolab.teslable/StateQueryReport.timeoutObservation|{}timeoutObservation[0]
@@ -250,6 +283,8 @@ final class dev.mirolab.teslable/TeslaBleConfig { // dev.mirolab.teslable/TeslaB
 }
 
 final object dev.mirolab.teslable/StateQueries { // dev.mirolab.teslable/StateQueries|null[0]
+    final fun setDriveCompression(dev.mirolab.teslable/Vehicle, kotlin/Boolean): kotlin/Boolean // dev.mirolab.teslable/StateQueries.setDriveCompression|setDriveCompression(dev.mirolab.teslable.Vehicle;kotlin.Boolean){}[0]
+    final suspend fun detectDriveCompression(dev.mirolab.teslable/Vehicle, kotlin.time/Duration?): dev.mirolab.teslable/DriveCompressionDetection // dev.mirolab.teslable/StateQueries.detectDriveCompression|detectDriveCompression(dev.mirolab.teslable.Vehicle;kotlin.time.Duration?){}[0]
     final suspend fun probeDrive(dev.mirolab.teslable/Vehicle, kotlin/Boolean, kotlin.time/Duration?): dev.mirolab.teslable/DriveProbeReport // dev.mirolab.teslable/StateQueries.probeDrive|probeDrive(dev.mirolab.teslable.Vehicle;kotlin.Boolean;kotlin.time.Duration?){}[0]
     final suspend fun read(dev.mirolab.teslable/Vehicle, dev.mirolab.teslable.model/StateCategory, dev.mirolab.teslable/StateQueryOptions): dev.mirolab.teslable/StateQueryReport // dev.mirolab.teslable/StateQueries.read|read(dev.mirolab.teslable.Vehicle;dev.mirolab.teslable.model.StateCategory;dev.mirolab.teslable.StateQueryOptions){}[0]
 }
