@@ -21,11 +21,11 @@ The iOS library is published as a Swift package from version 1.0.0. Android and 
 ### iOS: Swift Package Manager
 
 
-In Xcode choose File > Add Package Dependencies, enter the URL below, choose the dependency rule Up to Next Major Version from 1.0.0, and add the Teslable product to the app target. In a Package.swift, add the package to dependencies and the product to the dependencies of your target.
+In Xcode choose File > Add Package Dependencies, enter the URL below, choose the dependency rule Up to Next Major Version from 1.1.0, and add the Teslable product to the app target. In a Package.swift, add the package to dependencies and the product to the dependencies of your target.
 
 
 ```swift
-.package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.0.0")
+.package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.1.0")
 .product(name: "Teslable", package: "tesla-ble-kmp")
 ```
 
@@ -3381,13 +3381,13 @@ and `ja/` in the same PR (AGENTS.md §3 rule 13).
 | Broadcast events `vehicle.events` (`Flow<VehicleEvent>`) and `VehicleStatus.gear` (FR-035, FR-036; issue #91, ahead of M5) | Done (the broadcasts were observed on a real car; the `events` API itself is checked with FakeVehicle tests, real-vehicle check pending) | `14-lib-reading-state.md` B2, `12-lib-getting-started.md` |
 | Key accessibility for a locked iPhone: `KeyAccessibility`, `VehicleKey.accessibility`, `getOrCreate(alias, policy, accessibility)`, `KeyStoreError.Locked` (FR-037, ADR-0014; issue #91). `startSession()` also returns `Locked`, without retrying, when the phone lock blocks a key read earlier, and that cache restore keeps the cache (issue #96) | Done (unit tests with fakes; the Keychain round trip, the Secure Enclave error on a locked iPhone and use on a locked iPhone are checked later on a device) | `13-lib-pairing.md` §Key accessibility, `16-lib-errors.md`, `17-lib-platform-notes.md` §Key storage |
 | Infotainment state query `getState(category)`, 12 categories (FR-033, #115, #116; ahead of the rest of M5) | Done (FakeVehicle tests and iOS observations on one car for 11 of 12 categories; remaining checks: #118) | `14-lib-reading-state.md` A8, `16-lib-errors.md` §`getState` results |
-| Optional DRIVE response compression (FR-107, #177) | In iOS prerelease `1.1.0-beta.2` and Android source. Automatic detection, manual selection and per-read overrides apply to ordinary `getState(DRIVE)` and `StateQueries.read`. The iOS probe confirmed compressed responses on firmware 2026.38.3.2. Outage reduction awaits field validation. | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
-| State query timeout observations (FR-106, #177) | Available in source on Android and iOS. The built-in Android provider can identify a failed authentication tag. Vehicle validation is pending (#118). | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
+| Optional DRIVE response compression (FR-107, #177) | Available in the iOS `1.1.0` release and Android source. Automatic detection, manual selection and per-read overrides apply to ordinary `getState(DRIVE)` and `StateQueries.read`. The iOS probe confirmed compressed responses on firmware 2026.38.3.2. Outage reduction awaits field validation. | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
+| State query timeout observations (FR-106, #177) | Available in iOS `1.1.0` and Android source. The built-in Android provider can identify a failed authentication tag. Vehicle validation is pending (#118). | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
 | Connect scan observation `Vehicle.scanObservation` (`ConnectScanObservation`: time to the scan hit, RSSI, open attempt) and the `[connect:scan-hit]` observation log line (FR-038, #134, not part of M5) | Done (fake connector tests and four iOS connections on 2026-11-13 and 2026-11-14; Android device check pending) | `12-lib-getting-started.md` §Connect scan observation, `18-lib-troubleshooting.md` §Observation log (development) |
 | Session cache counter reservation: the cached anti-replay counter is stored before it is used, so the first request after a process ended without `disconnect()` is no longer refused once (FR-017, ADR-0016, issue H17; no API change) | Done (checked with FakeVehicle tests; real-vehicle check pending, analysis scenario N10) | `17-lib-platform-notes.md` §Session cache, `19-lib-architecture.md` §Session cache, `16-lib-errors.md` §Retries and timeouts |
 | Infotainment commands: 51 `Vehicle` methods for climate, charging and power, charge port, body, security, media, software update and `ping()` (FR-034, FR-050–053, FR-060–085, FR-090–092; M5) | Done (checked with FakeVehicle tests and a Swift typecheck). Real-vehicle checks, including the conditions for BLE volume control, are pending (#118). | `15-lib-commands.md` §Implemented: Infotainment, `16-lib-errors.md` §Invalid arguments, `17-lib-platform-notes.md` §Swift: command arguments |
 | Sample apps: climate and charging in the samples (M5, SFR-001, SFR-002, SFR-025) | Done (Android and iOS sample unit tests; real-device check pending, #118) | `samples/documents/md/05-key-control-tab.md` |
-| Packaging, iOS: Swift Package Manager, a static `Teslable.xcframework` attached to a GitHub Release (M6 stage 1, ADR-0017) | Done (`1.0.0`, tag `v1.0.0`, released 2026-11-15; checked with an isolated consumer app against the published package: device build and simulator tests) | this page, "Installation"; `12-lib-getting-started.md` §Add the library; `17-lib-platform-notes.md` §iOS |
+| Packaging, iOS: Swift Package Manager, a static `Teslable.xcframework` attached to a GitHub Release (M6 stage 1, ADR-0017) | Available as `1.1.0`. The first SwiftPM release was `1.0.0` on 2026-11-15. | this page, "Installation"; `12-lib-getting-started.md` §Add the library; `17-lib-platform-notes.md` §iOS |
 | Packaging, Android / JVM: Maven Central (M6 stage 2) | **Planned** (development is complete; the Android real-device check is not finished. Build from source until then) | this page, "Installation" |
 
 Do not document or call an API that is listed as not implemented. Planned names come from `docs/prd/PRD.md` and may
@@ -3411,15 +3411,15 @@ change when the milestone lands.
 The repository-root `Package.swift` points at a static `Teslable.xcframework` attached to each GitHub Release
 (ADR-0017). The package URL is the repository URL.
 
-For DRIVE compression, select **Exact Version** `1.1.0-beta.2` in Xcode or use `.package(url: "https://github.com/smallmiro/tesla-ble-kmp", exact: "1.1.0-beta.2")` in SwiftPM. XcodeGen accepts `exactVersion: "1.1.0-beta.2"`. The stable installation below applies to the 1.0.0 features.
+To pin this release, select **Exact Version** `1.1.0` in Xcode, set `exactVersion: "1.1.0"` in XcodeGen, or use `.package(url: "https://github.com/smallmiro/tesla-ble-kmp", exact: "1.1.0")` in SwiftPM.
 
 - Xcode: **File > Add Package Dependencies…**, enter `https://github.com/smallmiro/tesla-ble-kmp`, choose the
-  dependency rule **Up to Next Major Version** from `1.0.0`, and add the product `Teslable` to the app target. Then
+  dependency rule **Up to Next Major Version** from `1.1.0`, and add the product `Teslable` to the app target. Then
   `import Teslable`.
 - In a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.0.0")
+.package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.1.0")
 // in the target's dependencies:
 .product(name: "Teslable", package: "tesla-ble-kmp")
 ```
@@ -3499,7 +3499,7 @@ Adding the library: "Add the library" below (summary in `11-lib-overview.md` §I
 ### iOS: Swift Package Manager
 
 1. In Xcode choose **File > Add Package Dependencies…** and enter `https://github.com/smallmiro/tesla-ble-kmp`.
-2. Dependency rule **Up to Next Major Version**, from `1.0.0`. Add the library product `Teslable` to the app target.
+2. Dependency rule **Up to Next Major Version**, from `1.1.0`. Add the library product `Teslable` to the app target.
 3. App target: deployment target iOS 16.0 or later, and `NSBluetoothAlwaysUsageDescription` in `Info.plist`
    (`17-lib-platform-notes.md` §iOS).
 4. Simulator builds work on an Apple Silicon Mac only. If a simulator build builds every architecture (for example a
@@ -3518,7 +3518,7 @@ let package = Package(
     platforms: [.iOS(.v16)],
     products: [.library(name: "VehicleFeature", targets: ["VehicleFeature"])],
     dependencies: [
-        .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.0.0"),
+        .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.1.0"),
     ],
     targets: [
         .target(name: "VehicleFeature", dependencies: [.product(name: "Teslable", package: "tesla-ble-kmp")]),
@@ -3565,8 +3565,7 @@ TeslaBle.create → keys.getOrCreate() → scan(vin).first() → connect(vin, ke
 
 Invariants:
 
-- Every call that talks to the vehicle or the key store returns `VehicleResult<T>` (`Success` / `Uncertain` / `Failure`).
-  Failures are values, not exceptions. Only caller cancellation propagates (`CancellationException`).
+- Ordinary state reads, commands and key store operations return `VehicleResult<T>` (`Success` / `Uncertain` / `Failure`). `StateQueries.read` includes this result in its report. Automatic DRIVE compression detection returns `DriveCompressionDetection`. Caller cancellation propagates (`CancellationException`).
 - Create **one** `TeslaBle` per app process and call `close()` (suspend) when done. `close()` disconnects every vehicle
   still connected.
 - One `Vehicle` per connection. Always call `vehicle.disconnect()`, even after the link dropped
@@ -4434,7 +4433,7 @@ val observation = report.timeoutObservation
 
 `timeoutObservation` is present only for `VehicleError.Timeout`. It summarizes matching replies across this read's attempts, including an earlier attempt if the deadline expires during backoff. A later success returns the data and a null observation. See [timeout observations](16-lib-errors.md#state-query-timeout-observations) for the four states and provider limits.
 
-**Read-only DRIVE compression probe (experimental build, #177).** On an established Infotainment session, call
+**Read-only DRIVE compression probe (#177).** On an established Infotainment session, call
 `StateQueries.probeDrive(vehicle, requestCompression, timeout)`. Swift uses
 `try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)`.
 Alternate `false` and `true` on the same connection. Each call authorizes one DRIVE query with flags

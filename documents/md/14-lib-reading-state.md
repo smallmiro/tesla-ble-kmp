@@ -306,7 +306,7 @@ val observation = report.timeoutObservation
 
 `timeoutObservation` is present only for `VehicleError.Timeout`. It summarizes matching replies across this read's attempts, including an earlier attempt if the deadline expires during backoff. A later success returns the data and a null observation. See [timeout observations](16-lib-errors.md#state-query-timeout-observations) for the four states and provider limits.
 
-**Read-only DRIVE compression probe (experimental build, #177).** On an established Infotainment session, call
+**Read-only DRIVE compression probe (#177).** On an established Infotainment session, call
 `StateQueries.probeDrive(vehicle, requestCompression, timeout)`. Swift uses
 `try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)`.
 Alternate `false` and `true` on the same connection. Each call authorizes one DRIVE query with flags

@@ -20,19 +20,16 @@ License: [Apache-2.0](LICENSE)
 - Commands: lock, unlock, trunk and the other VCSEC commands, and 51 Infotainment commands (climate, charging, windows,
   media, software update…).
 - Live broadcasts from the car (`vehicle.events`), and a session cache so the next launch skips the handshake.
-- Every call returns a value (`Success`, `Uncertain` or `Failure`), so an app can tell "the car may have done it"
-  from "it did not happen".
+- Ordinary reads and commands return `Success`, `Uncertain` or `Failure`. `StateQueries.read` returns the same result with per-call diagnostics.
 
 ## Status
 
 | Platform | Status |
 |---|---|
-| iOS | **Available** through Swift Package Manager, version `1.0.0` (iOS 16 or later) |
+| iOS | **Available** through Swift Package Manager, version `1.1.0` (iOS 16 or later) |
 | Android | **Coming soon.** Development is complete, but testing on real Android devices is not finished yet. Please wait for the Maven Central release. Until then you can [build from source](documents/md/12-lib-getting-started.md#android-and-jvm-build-from-source) |
 
-Some features pass the fake-vehicle tests but are not confirmed on a real car yet, notably the Infotainment commands
-and `getState()`: the checklist is issue [#118](https://github.com/smallmiro/tesla-ble-kmp/issues/118). The state of
-every area is in the "Status" table of [`documents/md/11-lib-overview.md`](documents/md/11-lib-overview.md).
+On one vehicle running firmware `2026.38.3.2`, all 30 DRIVE probes requesting compression returned authenticated compressed data. The effect on prolonged DRIVE outages still needs a field test. [Field results](docs/analysis/2026-12-13-177-roadmo-compression.md) · [Vehicle validation checklist](https://github.com/smallmiro/tesla-ble-kmp/issues/118).
 
 ## Installation (iOS)
 
@@ -42,13 +39,13 @@ In Xcode choose **File > Add Package Dependencies…**, enter
 https://github.com/smallmiro/tesla-ble-kmp
 ```
 
-pick the dependency rule **Up to Next Major Version** from `1.0.0`, and add the `Teslable` product to your app target.
+pick the dependency rule **Up to Next Major Version** from `1.1.0`, and add the `Teslable` product to your app target.
 
 In a `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.0.0"),
+    .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.1.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "Teslable", package: "tesla-ble-kmp")]),
@@ -130,6 +127,17 @@ func run(vinText: String) async {
 
 `DebugLogger()` is for development builds only. Next: pairing a new key (`documents/md/13-lib-pairing.md`), commands
 (`documents/md/15-lib-commands.md`) and error handling (`documents/md/16-lib-errors.md`).
+
+## Optional DRIVE compression
+
+Each connection starts with compression off. If the app selects Automatic, call `detectDriveCompression` once the vehicle’s Infotainment session is ready. It compares an off/on pair and applies a conclusive result to subsequent DRIVE reads on that connection.
+
+```swift
+let mode = try await StateQueries.shared.detectDriveCompression(vehicle: vehicle, timeout: nil)
+let result = try await vehicle.getState(category: .drive, timeout: nil)
+```
+
+For a manual preference, call `StateQueries.shared.setDriveCompression(vehicle: vehicle, enabled: enabled)` on each new connection. `StateQueries.read` also accepts an override for a single read. [DRIVE compression and detection outcomes](documents/html/en/14-lib-reading-state.html#sec-drive-compression)
 
 ## Android
 

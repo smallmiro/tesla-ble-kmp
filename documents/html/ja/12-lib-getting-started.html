@@ -73,7 +73,7 @@
 <h3>iOS: Swift Package Manager</h3>
 <ol class="steps">
 <li>Xcode で <strong>File &gt; Add Package Dependencies…</strong> を選び、<code>https://github.com/smallmiro/tesla-ble-kmp</code> を入力します。</li>
-<li>依存ルールに <code>1.0.0</code> からの <strong>Up to Next Major Version</strong> を選び、アプリのターゲットにライブラリのプロダクト <code>Teslable</code> を追加します。</li>
+<li>依存ルールに <code>1.1.0</code> からの <strong>Up to Next Major Version</strong> を選び、アプリのターゲットにライブラリのプロダクト <code>Teslable</code> を追加します。</li>
 <li>アプリのデプロイメントターゲットを iOS 16.0 以降にし、<code>Info.plist</code> に <code>NSBluetoothAlwaysUsageDescription</code> を追加します (<a href="17-lib-platform-notes.html#sec-ios">プラットフォームノート</a>)。</li>
 <li>シミュレーターは Apple Silicon Mac で使います。Release ビルドのように、シミュレーター向けビルドがすべてのアーキテクチャをビルドする場合は、アプリのターゲットに <code>EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64</code> を設定します。</li>
 <li><code>import Teslable</code> と書き、下の <a href="#sec-swift">Swift (iOS)</a> に進みます。</li>
@@ -87,7 +87,7 @@
     platforms: [.<span class="f">iOS</span>(.v16)],
     products: [.<span class="f">library</span>(name: <span class="s">"VehicleFeature"</span>, targets: [<span class="s">"VehicleFeature"</span>])],
     dependencies: [
-        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.0.0"</span>),
+        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.1.0"</span>),
     ],
     targets: [
         .<span class="f">target</span>(name: <span class="s">"VehicleFeature"</span>, dependencies: [.<span class="f">product</span>(name: <span class="s">"Teslable"</span>, package: <span class="s">"tesla-ble-kmp"</span>)]),
@@ -124,7 +124,7 @@
 
 <h2 id="sec-rules">5 つのルール</h2>
 <ul>
-<li><strong>結果は値です。</strong> 車両やキーストアへの呼び出しはすべて <code>VehicleResult</code> (<code>Success</code>、<code>Uncertain</code>、<code>Failure</code>) を返します。自分のコルーチンがキャンセルされた場合を除き、例外は投げられません。</li>
+<li><strong>結果は値です。</strong> 通常の状態取得、コマンド、キーストア操作は <code>VehicleResult</code> を返し、その結果は <code>Success</code>、<code>Uncertain</code>、<code>Failure</code> のいずれかです。<code>StateQueries.read</code> はこの結果をレポートに含めます。DRIVE 応答圧縮の自動判定は <code>DriveCompressionDetection</code> を返します。呼び出し元のキャンセルは伝播します。</li>
 <li><strong><code>TeslaBle</code> はアプリに 1 つです。</strong> 使い終わったら <code>close()</code> を呼びます。まだ接続中の車両があれば、それも切断されます。</li>
 <li><strong>必ず切断します。</strong> リンクがすでに切れていても <code>vehicle.disconnect()</code> を呼びます。セッションキャッシュを保存し、セッションキーを消去し、車両の BLE スロットを解放します。2 回呼んでも問題ありません。</li>
 <li><strong>読み取りにキーは必須ではありません。</strong> 3 つのクエリには <code>connect(vin, key = null)</code> で十分です。セッションの開始にはキーが必要です。</li>

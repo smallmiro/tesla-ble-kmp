@@ -73,7 +73,7 @@
 <h3>iOS: Swift Package Manager</h3>
 <ol class="steps">
 <li>In Xcode choose <strong>File &gt; Add Package Dependencies…</strong> and enter <code>https://github.com/smallmiro/tesla-ble-kmp</code>.</li>
-<li>Choose the dependency rule <strong>Up to Next Major Version</strong> from <code>1.0.0</code>, and add the library product <code>Teslable</code> to your app target.</li>
+<li>Choose the dependency rule <strong>Up to Next Major Version</strong> from <code>1.1.0</code>, and add the library product <code>Teslable</code> to your app target.</li>
 <li>Set the app's deployment target to iOS 16.0 or later, and add <code>NSBluetoothAlwaysUsageDescription</code> to <code>Info.plist</code> (<a href="17-lib-platform-notes.html#sec-ios">Platform Notes</a>).</li>
 <li>Use the simulator on an Apple Silicon Mac. If a simulator build builds every architecture, for example a Release build, set <code>EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64</code> on the app target.</li>
 <li>Write <code>import Teslable</code> and continue with <a href="#sec-swift">Swift (iOS)</a> below.</li>
@@ -87,7 +87,7 @@
     platforms: [.<span class="f">iOS</span>(.v16)],
     products: [.<span class="f">library</span>(name: <span class="s">"VehicleFeature"</span>, targets: [<span class="s">"VehicleFeature"</span>])],
     dependencies: [
-        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.0.0"</span>),
+        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.1.0"</span>),
     ],
     targets: [
         .<span class="f">target</span>(name: <span class="s">"VehicleFeature"</span>, dependencies: [.<span class="f">product</span>(name: <span class="s">"Teslable"</span>, package: <span class="s">"tesla-ble-kmp"</span>)]),
@@ -124,7 +124,7 @@
 
 <h2 id="sec-rules">Five rules</h2>
 <ul>
-<li><strong>Results are values.</strong> Every call to the car or the key store returns a <code>VehicleResult</code>: <code>Success</code>, <code>Uncertain</code> or <code>Failure</code>. Nothing is thrown, except when your own coroutine is cancelled.</li>
+<li><strong>Results are values.</strong> Ordinary state reads, commands and key store operations return a <code>VehicleResult</code> with <code>Success</code>, <code>Uncertain</code> or <code>Failure</code>. <code>StateQueries.read</code> includes this result in its report. Automatic DRIVE compression detection returns <code>DriveCompressionDetection</code>. Caller cancellation propagates.</li>
 <li><strong>One <code>TeslaBle</code> per app.</strong> Call <code>close()</code> when you are done; it also disconnects any car still connected.</li>
 <li><strong>Always disconnect.</strong> Call <code>vehicle.disconnect()</code> even if the link already dropped. It saves the session cache, erases session keys and frees the car's BLE slot. Calling it twice is fine.</li>
 <li><strong>A key is optional for reading.</strong> <code>connect(vin, key = null)</code> is enough for the three queries; starting a session needs a key.</li>

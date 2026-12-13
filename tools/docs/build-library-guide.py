@@ -612,13 +612,13 @@ def setup_html(lang):
     # The three languages must keep identical markup: tools/ci/check-manual-i18n.sh compares tag counts and hrefs.
     text = tr(
         """<p>iOS 라이브러리는 1.0.0부터 Swift 패키지로 배포됩니다. Android와 JVM은 아직 배포 전(Maven Central은 나중)이므로 소스 체크아웃에서 빌드하고, 임의의 Maven 좌표를 만들어 쓰지 마세요. CocoaPods는 지원하지 않습니다. 빌드할 때 의존성 다운로드에는 인터넷이 필요하지만 차량 통신은 BLE만 사용합니다.</p>
-<h3>iOS: Swift Package Manager</h3><p>Xcode에서 File &gt; Add Package Dependencies를 선택하고 아래 URL을 입력한 뒤, 의존성 규칙 Up to Next Major Version과 시작 버전 1.0.0을 고르고 Teslable 제품을 앱 타깃에 추가하세요. Package.swift에서는 패키지를 dependencies에, 제품을 타깃의 dependencies에 넣습니다.</p>""",
+<h3>iOS: Swift Package Manager</h3><p>Xcode에서 File &gt; Add Package Dependencies를 선택하고 아래 URL을 입력한 뒤, 의존성 규칙 Up to Next Major Version과 시작 버전 1.1.0을 고르고 Teslable 제품을 앱 타깃에 추가하세요. Package.swift에서는 패키지를 dependencies에, 제품을 타깃의 dependencies에 넣습니다.</p>""",
         """<p>The iOS library is published as a Swift package from version 1.0.0. Android and JVM are not published yet (Maven Central comes later): build them from a source checkout and do not invent Maven coordinates. CocoaPods is not supported. Dependency downloads need Internet access during a build; vehicle communication uses BLE only.</p>
-<h3>iOS: Swift Package Manager</h3><p>In Xcode choose File &gt; Add Package Dependencies, enter the URL below, choose the dependency rule Up to Next Major Version from 1.0.0, and add the Teslable product to the app target. In a Package.swift, add the package to dependencies and the product to the dependencies of your target.</p>""",
+<h3>iOS: Swift Package Manager</h3><p>In Xcode choose File &gt; Add Package Dependencies, enter the URL below, choose the dependency rule Up to Next Major Version from 1.1.0, and add the Teslable product to the app target. In a Package.swift, add the package to dependencies and the product to the dependencies of your target.</p>""",
         """<p>iOS ライブラリは 1.0.0 から Swift パッケージとして公開されています。Android と JVM はまだ公開されていない(Maven Central は後日)ため、ソースからビルドし、仮の Maven 座標を作って使わないでください。CocoaPods はサポートしません。ビルド時の依存関係の取得にはインターネットが必要ですが、車両との通信は BLE のみです。</p>
-<h3>iOS: Swift Package Manager</h3><p>Xcode で File &gt; Add Package Dependencies を選び、下の URL を入力し、依存関係ルール Up to Next Major Version と開始バージョン 1.0.0 を選んで Teslable プロダクトをアプリターゲットに追加します。Package.swift では、パッケージを dependencies に、プロダクトをターゲットの dependencies に追加します。</p>""")[lang]
+<h3>iOS: Swift Package Manager</h3><p>Xcode で File &gt; Add Package Dependencies を選び、下の URL を入力し、依存関係ルール Up to Next Major Version と開始バージョン 1.1.0 を選んで Teslable プロダクトをアプリターゲットに追加します。Package.swift では、パッケージを dependencies に、プロダクトをターゲットの dependencies に追加します。</p>""")[lang]
     text += code("\n".join([
-        '.package(url: "' + PATHS["SPM_PACKAGE_URL"] + '", from: "1.0.0")',
+        '.package(url: "' + PATHS["SPM_PACKAGE_URL"] + '", from: "1.1.0")',
         '.product(name: "Teslable", package: "' + PATHS["LIB_NAME"] + '")',
     ]), "swift")
     text += tr(
