@@ -1,7 +1,6 @@
-import CoreGraphics
 import Foundation
 
-/// Live 클러스터의 차량 사진 위에서 열림을 아이콘으로 알리는 부위(SFR-022). 좌핸들 기준으로 왼쪽이 운전석이다.
+/// 열림 상태를 요약하는 차량 부위(SFR-022).
 enum ClusterPart: CaseIterable, Sendable {
     case doorFrontLeft, doorRearLeft, doorFrontRight, doorRearRight, frunk, trunk, chargePort
 
@@ -18,7 +17,7 @@ enum ClusterPart: CaseIterable, Sendable {
     }
 }
 
-enum ClusterGear: CaseIterable, Sendable {
+enum ClusterGear: Sendable {
     case park, reverse, neutral, drive
 
     init?(raw: String?) {
@@ -87,13 +86,11 @@ enum ClusterText {
 
 /// `LiveState` 와 연결 상태를 클러스터 화면 값으로 줄인다. 차량 없이 시험한다.
 struct ClusterState: Sendable, Equatable {
-    /// 속도를 읽는 공개 API(`getState`, M5)가 아직 없어 값을 지어내지 않는다.
-    let speedText = ClusterText.none
     let gear: ClusterGear?
     let lockText: String
     let presenceText: String
     let sleepText: String
-    /// 지금 값이라고 볼 수 없으면 true. 화면을 어둡게 한다.
+    /// 지금 연결에서 확인한 상태인지 구분한다.
     let isStale: Bool
     let headline: String
     /// 값이 언제 것인지. 연결 사유가 길어도 잘리지 않게 `headline` 과 따로 둔다.
@@ -114,8 +111,8 @@ struct ClusterState: Sendable, Equatable {
         isStale = !isConnected || !live.heardOnThisLink
         headline = LinkText.of(link)
         switch (live.lastStatusAt, isStale) {
-        case (let last?, false): freshness = Formatting.ago(since: last, now: now)
-        case (let last?, true): freshness = "마지막 수신 \(Formatting.clockText(last))"
+        case (let last?, false): freshness = "마지막 수신 \(Formatting.clockText(last)) · \(Formatting.ago(since: last, now: now))"
+        case (let last?, true): freshness = "이전 연결에서 수신 · \(Formatting.clockText(last))"
         case (nil, _): freshness = isConnected ? "받은 상태 없음" : nil
         }
     }
@@ -126,6 +123,6 @@ struct ClusterState: Sendable, Equatable {
     var closureSummary: String {
         let open = ClusterPart.allCases.filter { closure($0) == .open }
         if !open.isEmpty { return open.map(\.liveKey.label).joined(separator: ", ") + " 열림" }
-        return ClusterPart.allCases.allSatisfy { closure($0) == .closed } ? "방송 기준 모두 닫힘" : ClusterText.none
+        return ClusterPart.allCases.allSatisfy { closure($0) == .closed } ? "수신 기준 모두 닫힘" : ClusterText.none
     }
 }

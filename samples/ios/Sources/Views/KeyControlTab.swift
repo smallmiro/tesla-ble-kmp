@@ -6,9 +6,6 @@ struct KeyControlTab: View {
     let monitor: MonitorModel
     @ObservedObject var model: KeyControlModel
     @State private var showOtherModels = false
-    /// 명령 확인 창을 이 탭이 띄운다. 넓은 화면에서 오른쪽 빠른 제어가 띄울 때는 `false`(SFR-024): 같은 창이 둘 뜨지 않게.
-    var ownsCommandDialog = true
-
     var body: some View {
         let steps = model.steps
         ScrollView {
@@ -41,7 +38,6 @@ struct KeyControlTab: View {
         } message: {
             Text(model.replaceConfirmation.message)
         }
-        .commandConfirmation(model, enabled: ownsCommandDialog)
     }
 
     // MARK: - 단계

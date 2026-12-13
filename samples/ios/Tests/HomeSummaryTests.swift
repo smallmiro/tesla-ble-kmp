@@ -1,32 +1,33 @@
 import XCTest
 @testable import TeslableSample
 
-/// SFR-024 두 영역 첫 화면의 순수 규칙: 잠금 말풍선 동작, 속도 표시와 나이, 왼쪽 머리글·메뉴 요약·바닥 줄.
+/// 폰과 넓은 화면에서 공유하는 상태 요약과 넓은 화면의 메뉴 및 빠른 제어.
 /// 있는 값만 쓴다. 없는 값(배터리, 위치, 모델명 등)은 만들지 않는다.
 final class HomeSummaryTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_792_803_600)
 
-    // MARK: 잠금 말풍선
+    // MARK: 빠른 잠금 제어
 
     func testLockedCarOffersUnlock() {
         for raw in ["LOCKED", "INTERNAL_LOCKED"] {
-            let callout = LockCallout.of(lock: raw)
-            XCTAssertEqual(callout.button, .unlock, raw)
-            XCTAssertEqual(callout.symbol, "lock.fill", raw)
+            XCTAssertEqual(QuickControls.lockAction(for: raw, isStale: false), .unlock, raw)
         }
     }
 
     func testUnlockedCarOffersLock() {
         for raw in ["UNLOCKED", "SELECTIVE_UNLOCKED"] {
-            let callout = LockCallout.of(lock: raw)
-            XCTAssertEqual(callout.button, .lock, raw)
-            XCTAssertEqual(callout.symbol, "lock.open.fill", raw)
+            XCTAssertEqual(QuickControls.lockAction(for: raw, isStale: false), .lock, raw)
         }
+    }
+
+    func testPreviousConnectionCannotChooseAQuickLockCommand() {
+        XCTAssertNil(QuickControls.lockAction(for: "LOCKED", isStale: true))
+        XCTAssertNil(QuickControls.lockAction(for: "UNLOCKED", isStale: true))
     }
 
     func testUnknownLockStateOffersNothing() {
         for raw in [nil, "UNKNOWN", "SOMETHING_NEW", ""] as [String?] {
-            XCTAssertNil(LockCallout.of(lock: raw).button, "\(String(describing: raw))")
+            XCTAssertNil(QuickControls.lockAction(for: raw, isStale: false), "\(String(describing: raw))")
         }
     }
 
@@ -61,6 +62,17 @@ final class HomeSummaryTests: XCTestCase {
         XCTAssertEqual(summary.odometerText, "54117")
     }
 
+    func testFloatOnlySpeedAndObservedZeroAppearInTheStatusList() {
+        for (value, expected) in [(Float(12.5), "12.5"), (0, "0")] {
+            let fields = StateDiagnostics.fields(drive: DriveValues(speedFloat: value))
+            let reading = StateReading(category: .drive, outcome: .success, at: t0, durationMs: 10, fields: fields)
+            let summary = DriveSummary(reading: reading, now: t0.addingTimeInterval(5))
+            XCTAssertEqual(summary.speedText, expected)
+            XCTAssertEqual(summary.unitNote, StateDiagnostics.unitUnknown)
+            XCTAssertEqual(summary.ageText, "5초 전 조회")
+        }
+    }
+
     func testZeroStaysZero() {
         XCTAssertEqual(DriveSummary(reading: driveReading(speed: "0 (단위 미확인)", at: t0), now: t0).speedText, "0")
     }
@@ -91,18 +103,6 @@ final class HomeSummaryTests: XCTestCase {
         XCTAssertEqual(HomeHeader.title(ownKeyNickname: "  Titan  "), "Titan")
         XCTAssertEqual(HomeHeader.title(ownKeyNickname: nil), "Tesla")
         XCTAssertEqual(HomeHeader.title(ownKeyNickname: "   "), "Tesla")
-    }
-
-    func testStatusLineJoinsKnownPartsOnly() {
-        XCTAssertEqual(HomeHeader.statusLine(gear: .park, lockText: "잠김", sleepText: "깨어 있음"), "주차 중 · 잠김 · 깨어 있음")
-        XCTAssertEqual(HomeHeader.statusLine(gear: .drive, lockText: "잠금 해제됨", sleepText: ClusterText.none), "주행 중 · 잠금 해제됨")
-        XCTAssertEqual(HomeHeader.statusLine(gear: nil, lockText: ClusterText.none, sleepText: "잠듦"), "잠듦")
-        XCTAssertEqual(HomeHeader.statusLine(gear: nil, lockText: ClusterText.none, sleepText: ClusterText.none), "")
-    }
-
-    func testReverseAndNeutralCountAsDriving() {
-        XCTAssertTrue(HomeHeader.statusLine(gear: .reverse, lockText: ClusterText.none, sleepText: ClusterText.none).hasPrefix("주행 중"))
-        XCTAssertTrue(HomeHeader.statusLine(gear: .neutral, lockText: ClusterText.none, sleepText: ClusterText.none).hasPrefix("주행 중"))
     }
 
     // MARK: 메뉴 요약
@@ -141,7 +141,7 @@ final class HomeSummaryTests: XCTestCase {
         XCTAssertEqual(MenuSummary.liveDetail(lastEventAt: t0), "마지막 이벤트 \(Formatting.clockText(t0))")
     }
 
-    // MARK: 상태 줄 (왼쪽 메뉴의 카드 없는 줄)
+    // MARK: 차량 상태 목록
 
     private func clusterState(_ snapshot: StatusSnapshot?) -> ClusterState {
         var live = LiveState()
@@ -153,26 +153,27 @@ final class HomeSummaryTests: XCTestCase {
 
     func testStatusRowsReadTheClusterStateInOrder() {
         let rows = HomeStatus.rows(state: clusterState(StatusSnapshot()), drive: DriveSummary(reading: nil, now: t0))
-        XCTAssertEqual(rows.map(\.title), ["잠금", "문·트렁크", "수면", "재실", "주행"])
-        XCTAssertEqual(rows.map(\.subtitle), ["잠김", "방송 기준 모두 닫힘", "깨어 있음", "사용자 없음", "기어 P · 속도 —"])
+        XCTAssertEqual(rows.map(\.title), ["기어", "속도 (Drive 조회)", "잠금", "문·트렁크·충전구", "수면", "재실"])
+        XCTAssertEqual(rows.map(\.subtitle), ["P", "—", "잠김", "수신 기준 모두 닫힘", "깨어 있음", "사용자 없음"])
     }
 
     func testOpenPartsAreNamedInTheDoorsRow() {
         var snapshot = StatusSnapshot()
         snapshot.trunk = "OPEN"
         let rows = HomeStatus.rows(state: clusterState(snapshot), drive: DriveSummary(reading: nil, now: t0))
-        XCTAssertTrue(rows[1].subtitle.hasSuffix("열림"), rows[1].subtitle)
+        XCTAssertTrue(rows[3].subtitle.hasSuffix("열림"), rows[3].subtitle)
     }
 
     func testStatusRowsWithoutAnyStateShowDashes() {
         let rows = HomeStatus.rows(state: clusterState(nil), drive: DriveSummary(reading: nil, now: t0))
-        XCTAssertEqual(rows.map(\.subtitle), ["—", "—", "—", "—", "기어 — · 속도 —"], "never a guessed value")
+        XCTAssertEqual(rows.map(\.subtitle), Array(repeating: "—", count: 6), "never a guessed value")
     }
 
     func testDriveRowShowsTheSpeedOfTheLastManualDriveQuery() {
         let reading = driveReading(speed: "12 (단위 미확인)", at: t0)
         let rows = HomeStatus.rows(state: clusterState(StatusSnapshot()), drive: DriveSummary(reading: reading, now: t0))
-        XCTAssertEqual(rows[4].subtitle, "기어 P · 속도 12 (단위 미확인)")
+        XCTAssertEqual(rows[1].subtitle, "12 (단위 미확인)")
+        XCTAssertEqual(rows[1].note, "0초 전 조회")
     }
 
     // MARK: 바닥 줄
@@ -190,13 +191,11 @@ final class HomeSummaryTests: XCTestCase {
 
     // MARK: 빠른 제어 목록
 
-    func testCalloutsAndActionRowAreExistingKeyControlButtons() {
-        XCTAssertEqual(QuickControls.frunk, .openFrunk)
-        XCTAssertEqual(QuickControls.trunk, .actuateTrunk)
-        XCTAssertEqual(QuickControls.actionRow, [.wakeUp, .closeTrunk])
-        XCTAssertFalse(QuickControls.actionRow.contains(.remoteDrive), "never one tap")
-        XCTAssertFalse(QuickControls.actionRow.contains(.openFrunk), "frunk is a callout and asks first")
+    func testQuickControlsUseTheExistingCommands() {
+        XCTAssertEqual(QuickControls.actions, [.openFrunk, .actuateTrunk, .wakeUp, .closeTrunk])
+        XCTAssertNotNil(ControlButton.openFrunk.confirmation)
     }
+
 }
 
 /// 마지막 수동 Drive 조회(성공)만 모델이 기억한다. 연결이 바뀌면 지운다.

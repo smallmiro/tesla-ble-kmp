@@ -77,35 +77,29 @@ extension KeyControlModel.ResultLine.Tone {
     }
 }
 
-/// 영향이 큰 명령(프렁크 열기, 원격 주행 허용)을 보내기 전에 묻는 확인 창(SFR-018). `enabled` 가 `false` 이면 아무것도 붙이지 않는다.
+/// 영향이 큰 명령(프렁크 열기, 원격 주행 허용)을 보내기 전에 묻는 확인 창(SFR-018).
 private struct CommandConfirmation: ViewModifier {
     @ObservedObject var model: KeyControlModel
-    let enabled: Bool
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if enabled {
-            content.confirmationDialog(
-                model.pendingConfirm?.confirmation?.title ?? "",
-                isPresented: Binding(get: { model.pendingConfirm != nil }, set: { if !$0 { model.pendingConfirm = nil } }),
-                titleVisibility: .visible,
-                presenting: model.pendingConfirm
-            ) { button in
-                Button(button.confirmation?.action ?? button.title, role: .destructive) {
-                    Task { await model.runConfirmed(button) }
-                }
-                Button("취소", role: .cancel) {}
-            } message: { button in
-                Text(button.confirmation?.message ?? "")
+        content.confirmationDialog(
+            model.pendingConfirm?.confirmation?.title ?? "",
+            isPresented: Binding(get: { model.pendingConfirm != nil }, set: { if !$0 { model.pendingConfirm = nil } }),
+            titleVisibility: .visible,
+            presenting: model.pendingConfirm
+        ) { button in
+            Button(button.confirmation?.action ?? button.title, role: .destructive) {
+                Task { await model.runConfirmed(button) }
             }
-        } else {
-            content
+            Button("취소", role: .cancel) {}
+        } message: { button in
+            Text(button.confirmation?.message ?? "")
         }
     }
 }
 
 extension View {
-    func commandConfirmation(_ model: KeyControlModel, enabled: Bool = true) -> some View {
-        modifier(CommandConfirmation(model: model, enabled: enabled))
+    func commandConfirmation(_ model: KeyControlModel) -> some View {
+        modifier(CommandConfirmation(model: model))
     }
 }

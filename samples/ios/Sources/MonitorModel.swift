@@ -144,6 +144,8 @@ final class MonitorModel: ObservableObject {
 
     func newLogFile() { engine.newLogFile() }
 
+    var needsVinSetup: Bool { vinKnown && savedVin == nil }
+
     /// 화면에는 가린 VIN 만 보인다(스크린샷으로 새지 않게).
     var maskedVin: String? { savedVin.map(VinMask.maskText) }
 

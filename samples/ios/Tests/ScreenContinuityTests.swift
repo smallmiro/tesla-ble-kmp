@@ -1,43 +1,45 @@
+import SwiftUI
 import XCTest
 @testable import TeslableSample
 
-/// SFR-022, SFR-024: VIN이 알려졌는데 저장된 VIN이 없으면 설정 시트를 스스로 연다.
-/// 두 영역 배치는 탭을 바꿀 때마다 오른쪽 영역을 다시 만들고, `@Published` 는 새 구독자에게 현재 값을 바로 보낸다.
-/// 그래서 같은 값을 다시 받아도 시트를 또 열면 안 된다. 값이 알려지지 않음 → 알려짐으로 바뀔 때만 연다.
 @MainActor
 final class ScreenContinuityTests: XCTestCase {
-    func testOpensSettingsWhenVinBecomesKnownWithoutSavedVin() {
+    func testFirstLaunchWithoutVinShowsHomeUntilUserOpensSettings() throws {
+        let monitor = MonitorModel()
+        monitor.vinKnown = true
+        monitor.savedVin = nil
         let continuity = ScreenContinuity()
-        continuity.vinKnownChanged(true, savedVin: nil)
-        XCTAssertTrue(continuity.showsSettings)
-    }
-
-    func testDoesNotReopenWhenTheSameValueArrivesAgain() {
-        let continuity = ScreenContinuity()
-        continuity.vinKnownChanged(true, savedVin: nil)
-        continuity.showsSettings = false // 사용자가 저장하지 않고 닫음
-        continuity.vinKnownChanged(true, savedVin: nil) // 오른쪽 영역이 다시 만들어져 다시 구독함
+        let appeared = expectation(description: "Live appears")
+        let home = NavigationStack {
+            LiveTab(monitor: monitor, diagnostics: monitor.diagnostics, continuity: continuity)
+                .onAppear { appeared.fulfill() }
+        }
+        .liveSheets(monitor: monitor, continuity: continuity)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: home)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        wait(for: [appeared], timeout: 5)
         XCTAssertFalse(continuity.showsSettings)
-    }
+        XCTAssertFalse(continuity.showsDetail)
 
-    func testOpensAgainAfterVinWasUnknownInBetween() {
-        let continuity = ScreenContinuity()
-        continuity.vinKnownChanged(true, savedVin: nil)
+        continuity.showsSettings = true
+        monitor.vinKnown = true
+        XCTAssertTrue(continuity.showsSettings)
         continuity.showsSettings = false
-        continuity.vinKnownChanged(false, savedVin: nil)
-        continuity.vinKnownChanged(true, savedVin: nil)
-        XCTAssertTrue(continuity.showsSettings)
-    }
-
-    func testDoesNotOpenWhenVinIsSaved() {
-        let continuity = ScreenContinuity()
-        continuity.vinKnownChanged(true, savedVin: "SAVED")
+        monitor.vinKnown = true
         XCTAssertFalse(continuity.showsSettings)
     }
 
-    func testDoesNotOpenWhileVinIsUnknown() {
-        let continuity = ScreenContinuity()
-        continuity.vinKnownChanged(false, savedVin: nil)
-        XCTAssertFalse(continuity.showsSettings)
+    func testHintAppearsOnlyAfterLookupConfirmsThereIsNoSavedVin() {
+        let monitor = MonitorModel()
+        XCTAssertFalse(monitor.needsVinSetup)
+        monitor.vinKnown = true
+        XCTAssertTrue(monitor.needsVinSetup)
+        monitor.savedVin = "SAVED"
+        XCTAssertFalse(monitor.needsVinSetup)
+        monitor.savedVin = nil
+        XCTAssertTrue(monitor.needsVinSetup)
     }
 }
