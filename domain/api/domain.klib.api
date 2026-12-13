@@ -12895,6 +12895,7 @@ final object dev.mirolab.teslable.protocol/RequestHash { // dev.mirolab.teslable
 
 final object dev.mirolab.teslable.protocol/ResponseClassifier { // dev.mirolab.teslable.protocol/ResponseClassifier|null[0]
     final fun protocolError(com.tesla.generated.universalmessage/RoutableMessage): dev.mirolab.teslable.model/VehicleError? // dev.mirolab.teslable.protocol/ResponseClassifier.protocolError|protocolError(com.tesla.generated.universalmessage.RoutableMessage){}[0]
+    final fun signedFaultError(com.tesla.generated.universalmessage/RoutableMessage): dev.mirolab.teslable.model/VehicleError? // dev.mirolab.teslable.protocol/ResponseClassifier.signedFaultError|signedFaultError(com.tesla.generated.universalmessage.RoutableMessage){}[0]
 }
 
 final object dev.mirolab.teslable.protocol/ResponseMetadata { // dev.mirolab.teslable.protocol/ResponseMetadata|null[0]

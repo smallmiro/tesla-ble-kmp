@@ -1435,6 +1435,36 @@ val result = Timeouts.millisecondsOf(timeout = 10.seconds)
 
 Long milliseconds; null input gives -1. Example: 10 seconds → 10000.
 
+### StateQueries.setDriveCompression
+
+```kotlin
+public fun setDriveCompression( vehicle: Vehicle, enabled: Boolean): Boolean
+```
+
+- `vehicle: Vehicle` (required): Connected vehicle to read.
+- `enabled: Boolean` (required): true enables; false disables.
+
+```kotlin
+val result = StateQueries.setDriveCompression(vehicle = vehicle, enabled = true)
+```
+
+True when the SDK vehicle accepts the setting, false for an external implementation. Apply the app preference on each new connection.
+
+### StateQueries.detectDriveCompression
+
+```kotlin
+public suspend fun detectDriveCompression( vehicle: Vehicle, timeout: Duration?): DriveCompressionDetection
+```
+
+- `vehicle: Vehicle` (required): Connected vehicle to read.
+- `timeout: Duration?` (required): Timeout for each of the two probes. A null value uses the configured command timeout.
+
+```kotlin
+val result = StateQueries.detectDriveCompression(vehicle = vehicle, timeout = 10.seconds)
+```
+
+Probes DRIVE with compression off and on and applies the observed choice on this connection. Also reports an inconclusive test, an unavailable vehicle or a superseding manual selection.
+
 ### StateQueries.read
 
 ```kotlin
@@ -1449,7 +1479,7 @@ public suspend fun read( vehicle: Vehicle, category: StateCategory, options: Sta
 val result = StateQueries.read(vehicle = vehicle, category = StateCategory.CHARGE, options = StateQueryOptions.create())
 ```
 
-The ordinary read result and, on timeout, observations for that call.
+The ordinary result with an optional compressionFailure or, on timeout, a timeoutObservation for this call.
 
 ### StateQueries.probeDrive
 
@@ -1466,6 +1496,20 @@ val result = StateQueries.probeDrive(vehicle = vehicle, requestCompression = tru
 ```
 
 Outcome, verified reply flags, lengths, wrapper classification and count of unverified fault observations.
+
+### StateQueryOptions.withDriveCompression
+
+```kotlin
+public fun withDriveCompression(enabled: Boolean): StateQueryOptions
+```
+
+- `enabled: Boolean` (required): true enables; false disables.
+
+```kotlin
+val result = StateQueryOptions.create().withDriveCompression(enabled = true)
+```
+
+Returns new options that keep the timeout and override compression for one DRIVE read.
 
 ### StateQueryOptions.create
 
@@ -2151,6 +2195,8 @@ public val events: Flow<VehicleEvent>
 
 ```kotlin
 public class StateQueryOptions
+public enum class StateQueryCompressionFailure
+    UNSUPPORTED_VEHICLE, UNEXPECTED_COMPRESSION, INVALID_ZLIB, SIZE_LIMIT, INVALID_RESPONSE
 public enum class StateQueryReportedFault
     RESPONSE_MTU_EXCEEDED
 public sealed interface StateQueryTimeoutObservation
@@ -2165,6 +2211,7 @@ timeout: Duration?
 reportedFault: StateQueryReportedFault
 count: Int
 result: VehicleResult<VehicleData>
+compressionFailure: StateQueryCompressionFailure?
 timeoutObservation: StateQueryTimeoutObservation?
 ```
 
@@ -2184,6 +2231,17 @@ replyFlags: Int
 payloadBytes: Int
 decodedBytes: Int
 unverifiedMtuFaults: Int
+```
+
+
+
+### DriveCompressionDetection
+
+
+
+```kotlin
+public enum class DriveCompressionDetection
+    ENABLED, DISABLED, INCONCLUSIVE, UNAVAILABLE, NO_SESSION, SUPERSEDED
 ```
 
 
@@ -3323,7 +3381,7 @@ and `ja/` in the same PR (AGENTS.md §3 rule 13).
 | Broadcast events `vehicle.events` (`Flow<VehicleEvent>`) and `VehicleStatus.gear` (FR-035, FR-036; issue #91, ahead of M5) | Done (the broadcasts were observed on a real car; the `events` API itself is checked with FakeVehicle tests, real-vehicle check pending) | `14-lib-reading-state.md` B2, `12-lib-getting-started.md` |
 | Key accessibility for a locked iPhone: `KeyAccessibility`, `VehicleKey.accessibility`, `getOrCreate(alias, policy, accessibility)`, `KeyStoreError.Locked` (FR-037, ADR-0014; issue #91). `startSession()` also returns `Locked`, without retrying, when the phone lock blocks a key read earlier, and that cache restore keeps the cache (issue #96) | Done (unit tests with fakes; the Keychain round trip, the Secure Enclave error on a locked iPhone and use on a locked iPhone are checked later on a device) | `13-lib-pairing.md` §Key accessibility, `16-lib-errors.md`, `17-lib-platform-notes.md` §Key storage |
 | Infotainment state query `getState(category)`, 12 categories (FR-033, #115, #116; ahead of the rest of M5) | Done (FakeVehicle tests and iOS observations on one car for 11 of 12 categories; remaining checks: #118) | `14-lib-reading-state.md` A8, `16-lib-errors.md` §`getState` results |
-| Read-only DRIVE compression probe (#177) | Available in the experimental build. Measures authenticated response format and byte counts for alternating DRIVE queries. On-vehicle A/B results pending. | `14-lib-reading-state.md` A8 |
+| Optional DRIVE response compression (FR-107, #177) | In iOS prerelease `1.1.0-beta.2` and Android source. Automatic detection, manual selection and per-read overrides apply to ordinary `getState(DRIVE)` and `StateQueries.read`. The iOS probe confirmed compressed responses on firmware 2026.38.3.2. Outage reduction awaits field validation. | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
 | State query timeout observations (FR-106, #177) | Available in source on Android and iOS. The built-in Android provider can identify a failed authentication tag. Vehicle validation is pending (#118). | `14-lib-reading-state.md` A8, `16-lib-errors.md` |
 | Connect scan observation `Vehicle.scanObservation` (`ConnectScanObservation`: time to the scan hit, RSSI, open attempt) and the `[connect:scan-hit]` observation log line (FR-038, #134, not part of M5) | Done (fake connector tests and four iOS connections on 2026-11-13 and 2026-11-14; Android device check pending) | `12-lib-getting-started.md` §Connect scan observation, `18-lib-troubleshooting.md` §Observation log (development) |
 | Session cache counter reservation: the cached anti-replay counter is stored before it is used, so the first request after a process ended without `disconnect()` is no longer refused once (FR-017, ADR-0016, issue H17; no API change) | Done (checked with FakeVehicle tests; real-vehicle check pending, analysis scenario N10) | `17-lib-platform-notes.md` §Session cache, `19-lib-architecture.md` §Session cache, `16-lib-errors.md` §Retries and timeouts |
@@ -3352,6 +3410,8 @@ change when the milestone lands.
 
 The repository-root `Package.swift` points at a static `Teslable.xcframework` attached to each GitHub Release
 (ADR-0017). The package URL is the repository URL.
+
+For DRIVE compression, select **Exact Version** `1.1.0-beta.2` in Xcode or use `.package(url: "https://github.com/smallmiro/tesla-ble-kmp", exact: "1.1.0-beta.2")` in SwiftPM. XcodeGen accepts `exactVersion: "1.1.0-beta.2"`. The stable installation below applies to the 1.0.0 features.
 
 - Xcode: **File > Add Package Dependencies…**, enter `https://github.com/smallmiro/tesla-ble-kmp`, choose the
   dependency rule **Up to Next Major Version** from `1.0.0`, and add the product `Teslable` to the app target. Then
@@ -4353,11 +4413,11 @@ suspend fun getState(category: StateCategory, timeout: Duration? = null): Vehicl
 
 | Item | Value |
 |---|---|
-| Auth | AES-GCM over the Infotainment session, with `flags` = 2 (`FLAG_ENCRYPT_RESPONSE`). Needs an enrolled key |
+| Auth | AES-GCM over the Infotainment session. Default request flags are `0x02`. An opted-in DRIVE read uses `0x12`. Needs an enrolled key |
 | Domain | `DOMAIN_INFOTAINMENT`; the reply is matched by `request_uuid` |
 | Request payload | `CarServer.Action{vehicleAction{getVehicleData{selector}}}` with exactly one selector (A8.1). `CHARGE` is hex `12040a021200` |
 | Requests | One category per request. There is no combined query |
-| Terminal rule | The first reply |
+| Terminal rule | The first usable reply. With DRIVE compression enabled this requires GCM verification and acceptance by the replay window for this request |
 | Reply | `CarServer.Response.vehicleData`, returned unchanged as the Wire generated type `com.tesla.generated.carserver.vehicle.VehicleData` |
 | Timeout | `timeout = null` uses `commandTimeout` (5 s) |
 | Retries | `16-lib-errors.md` §Retries and timeouts: temporary errors from the vehicle are retried inside `timeout` with a new counter, nonce and `expires_at`, and a temporary write error writes the same bytes again; `Uncertain` is never resent. Unlike a command, a read keeps this retry after a failed write too: running it twice changes nothing |
@@ -4392,11 +4452,39 @@ and flags are `-1`. `outcome == "drive"` requires a recognizable DRIVE field in 
 post-write timeouts. A matching reply can arrive while the write acknowledgement is pending. A timeout
 then carries the observation, with flags and sizes still unavailable.
 A compressed reply requires the opt-in, a single RFC 1950 stream with a valid checksum, at most
-1,024 input bytes and 16,384 output bytes. These limits apply to the probe. Each report includes
+1,024 input bytes and 16,384 output bytes. Each report includes
 `unverifiedMtuFaults`, the count of correlated GCM verification failures that reported fault 25. This
-probe count includes failures whose provider cannot identify a tag mismatch. Firmware support and
-the compressed wrapper await the on-vehicle comparison. Regular `getState` and control requests keep
-their existing flags.
+probe count includes failures whose provider cannot identify a tag mismatch.
+
+**DRIVE response compression for telemetry (FR-107).** An SDK-created `Vehicle` starts with compression off. Apply the app's saved preference after each connection. The setter returns `true` when the local vehicle implementation accepts the setting. It sends no request. A subsequent `getState(DRIVE)` or `StateQueries.read` snapshots it once for the read and its retries. Other categories, VCSEC and control commands use their normal flags.
+
+For an **Automatic** preference, start the Infotainment session, then use the same `Vehicle` for detection and regular reads:
+
+```swift
+let mode = try await StateQueries.shared.detectDriveCompression(vehicle: vehicle, timeout: nil)
+let result = try await vehicle.getState(category: .drive, timeout: nil)
+```
+
+`detectDriveCompression` runs one ordinary-format probe followed by one compression-requesting probe on that link. Each has the supplied timeout, or the configured command timeout when null. A baseline timeout still allows the second probe. Only a verified DRIVE reply to the second probe with the observed `CarServer.Response` wrapper decides the setting. The SDK applies `ENABLED` for a compressed reply and `DISABLED` for an uncompressed one. An inconclusive result (`INCONCLUSIVE`) preserves the current setting and allows another test. An open link without an Infotainment session yields `NO_SESSION` before sending. A closed or unsupported vehicle yields `UNAVAILABLE`. A manual change during detection takes precedence (`SUPERSEDED`). Cancellation propagates. A conclusive decision is reused only for this connection. Reapplying Automatic after a manual change uses the cached decision.
+
+For an explicit **On** or **Off** preference:
+
+```swift
+let applied = StateQueries.shared.setDriveCompression(vehicle: vehicle, enabled: enabled)
+let result = try await vehicle.getState(category: .drive, timeout: nil)
+```
+
+To override the connection setting for one call, use immutable `StateQueryOptions`. In Swift use `StateQueryOptions.companion.create(timeout: nil).withDriveCompression(enabled: enabled)`. In Kotlin:
+
+```kotlin
+val options = StateQueryOptions.create().withDriveCompression(enabled)
+val report = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+val result = report.result // VehicleResult<VehicleData>
+```
+
+An enabled read accepts authenticated compressed and uncompressed responses on the same connection. The SDK checks GCM with the received flags and applies replay protection before inspecting bit `0x08`. A compressed payload must contain one complete RFC 1950 stream, within 1,024 input and 16,384 output bytes. The result contains the original `CarServer.Response.vehicleData` with all its optional fields. Read `report.compressionFailure` for a rejected format or an unsupported external vehicle implementation. See [state query errors](16-lib-errors.md#state-query-timeout-observations).
+
+The SDK does not receive an installed firmware version or a compression capability in the BLE session handshake. `SoftwareUpdateState.version` describes an update. A minimum firmware for compression is unknown. On iOS with firmware `2026.38.3.2`, a route-active probe received 30/30 authenticated compressed replies (239–251 bytes) and 30/30 uncompressed controls (325–336 bytes). The effect during a DRIVE outage and on other firmware still requires vehicle testing. [Field report](https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664063579) · [Firmware](https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664078578)
 
 ### A8.1 Categories
 
@@ -4506,9 +4594,7 @@ can watch `sleepStatus` in `vehicle.events` (`VehicleEvent.Status`, B2).
   did not send is `null`, and `speed = 0` stays 0. Never replace `null` with 0. Repeated fields (`charge_schedules`,
   `precondition_schedules`) are empty lists when absent. Inside nested messages such as `ChargeSchedule`, fields are
   plain proto3 values: absent reads as 0, empty or false.
-- **Check every field you use.** A reply with no `vehicleData` is `Success(VehicleData())`, the same as an empty
-  `vehicleData`, and the two cannot be told apart. Go returns `(nil, nil)` here; the library keeps a non-null result
-  because the app checks each field anyway. Another kind of reply, such as `Ping`, gives the same empty result.
+- **Check every field you use.** On the default path, a missing `vehicleData` field (including a `Ping` reply) returns `Success(VehicleData())`. With DRIVE compression enabled, a missing `vehicleData` field yields `BadResponse` and `INVALID_RESPONSE` for both reply formats. A present, empty `vehicleData` is a valid success in either mode.
 - **The reply is not checked against `category`** (same as Go). Read the field for the category you asked for; a different
   field that arrives is passed through.
 - **`Success` is not proof of a new measurement.** Compare `timestamp` with the previous reply: if it did not move, do not
@@ -5897,13 +5983,13 @@ session.
 | `UnverifiedFault` | A matching reply reported `StateQueryReportedFault.RESPONSE_MTU_EXCEEDED` and its authentication tag failed verification. The code is untrusted. `count` includes duplicate qualifying frames across attempts and saturates at `Int.MAX_VALUE`. |
 | `Unavailable` | An external `Vehicle` implementation timed out. The SDK delegated the read once and has no dispatcher observations for it. |
 
-The built-in Android provider distinguishes a tag mismatch. The current iOS provider groups several cryptographic failures, so a matched failure there contributes to `OtherResponseObserved`. A pre-send `NoSession` is a non-timeout result and has a null observation. An unverified size report does not establish the cause of a DRIVE gap or the negotiated ATT MTU. It calls for no automatic wake, reconnect, key enrollment or session reset. Experimental response compression (FR-107) is pending.
+The built-in Android provider distinguishes a tag mismatch. The current iOS provider groups several cryptographic failures, so a matched failure there contributes to `OtherResponseObserved`. A pre-send `NoSession` is a non-timeout result and has a null observation. An unverified size report does not establish the cause of a DRIVE gap or the negotiated ATT MTU. It calls for no automatic wake, reconnect, key enrollment or session reset.
+
+For a rejected DRIVE payload, `report.compressionFailure` can be `UNEXPECTED_COMPRESSION`, `INVALID_ZLIB`, `SIZE_LIMIT` or `INVALID_RESPONSE` alongside the ordinary `BadResponse` result. A read that explicitly requests DRIVE compression on an external `Vehicle` returns `Failure(InvalidArgument)` and `UNSUPPORTED_VEHICLE` before sending. Other reads have a null compression failure. A local decoding error ends the call without a downgrade or resend. [Selecting compression](14-lib-reading-state.md#a8-getstatecategory-infotainment)
 
 ## Response size limit on `getState` (FR-033, #116)
 
-The vehicle returns no data when its reply exceeds a size limit. The largest reply seen on real vehicles is about
-453 bytes; this is an observed value, not a specified one. `getState()` returns
-`Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))`, and the client cannot make the reply smaller.
+The vehicle can report `RESPONSE_MTU_EXCEEDED` when a reply crosses its size limit. An accepted size fault yields `Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))`. One field capture observed frames up to 453 bytes. The vehicle payload limit and negotiated ATT MTU are separate quantities. For DRIVE an app can request a compressed reply.
 
 - It is most likely on `Drive`: a long destination name raises the rate, with reports of failures lasting tens of
   seconds, and of one Model S/X build (`2026.27.6.15`, South Korea) failing almost always even with no route.
@@ -5911,7 +5997,7 @@ The vehicle returns no data when its reply exceeds a size limit. The largest rep
   fault; session info attached to the reply is still applied as usual. The fault does not mean the vehicle is gone or
   asleep.
 - Apps keep the last value with its age, show "unavailable" when it is too old, and do not retry in a tight loop.
-- Real-time speed is not guaranteed. Behaviour per firmware is not confirmed on a real vehicle (#118).
+- Real-time speed depends on receiving a usable reply. Firmware `2026.38.3.2` returned compressed DRIVE replies during a successful comparison. Recovery during an outage is still unmeasured (#118).
 - **Real-car evidence (Likely, not from our own `getState`):** in one session replies to another BLE client reached our link
   (`14-lib-reading-state.md` B3.5), and 132 of its 1690 Infotainment frames carried `MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED`.
   They were 106-byte frames with no payload and the fault in plaintext `signedMessageStatus`. All 132 fell within about 11
@@ -5921,7 +6007,7 @@ The vehicle returns no data when its reply exceeds a size limit. The largest rep
 
 ## Reply authenticity
 
-Like the Go original, the library accepts a plaintext reply, because firmware before 2024.38 does not encrypt
+With DRIVE compression enabled, the SDK accepts only a verified encrypted reply. On the default path, like the Go original, the library accepts a plaintext reply, because firmware before 2024.38 does not encrypt
 responses (`vehicle-command/pkg/protocol/protocol.md:751`). A plaintext reply carries no authentication tag, so a party on
 the BLE link could forge read data. **Do not base safety decisions on `getState`.** The same goes for `vehicleStatus()`
 and `vehicle.events`, which are unauthenticated plaintext by design (`14-lib-reading-state.md` A1, B1). Command replies
@@ -6281,8 +6367,8 @@ Go original troubleshooting: `08-errors.md`, `02-ble-transport.md`.
 | `getState()` → `NoSession` | No Infotainment session yet, or the cached session is stale | Call `startSession(setOf(VehicleDomain.INFOTAINMENT))`, then ask again. If `sessions` showed `Ready(fromCache = true)` it changes to `None` after this failure |
 | `getState()` → `Uncertain(Timeout(afterSend = true))`, while `startSession` succeeded | Infotainment is asleep (a session restored from the cache says nothing about sleep; `getState` never wakes the vehicle), or the reply was lost | Read `vehicleStatus()`. `ASLEEP`: follow the wake order in `14-lib-reading-state.md` A8.2. Otherwise keep the last value and ask again later |
 | `getState()` → `Failure(Timeout(afterSend = false))` | Time ran out before the request's write was started or between retries, for example while the vehicle answers busy during a wake | Ask again later; right after a wake pass a longer `timeout` |
-| `getState(DRIVE)` → `Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))` | The reply is over the vehicle's size limit; a long destination name makes this more likely. The vehicle is not gone or asleep | Keep the last value with its age, ask again later, not in a tight loop. There is no smaller query (`16-lib-errors.md` §Response size limit) |
-| `getState()` → `Success`, but a field is `null` | The vehicle did not send that field, or the reply had no `vehicleData` | Show "no value", never 0 (`14-lib-reading-state.md` A8.3). The fields observed on one car varied across captures and categories (`14-lib-reading-state.md` A8.5, #118) |
+| `getState(DRIVE)` → `Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))` | The vehicle reported that its reply was too large. Active routes can increase its size | Display the last value with its age. For subsequent polls the app can enable DRIVE response compression. See `14-lib-reading-state.md` A8 and `16-lib-errors.md` §Response size limit |
+| `getState()` → `Success`, but a field is `null` | The vehicle omitted the field. On the default path the whole `vehicleData` field may also be absent | Show "no value", never 0 (`14-lib-reading-state.md` A8.3). The fields observed on one car varied across captures and categories (`14-lib-reading-state.md` A8.5, #118) |
 | `getState()` → `Success` with the same values again | `Success` is not proof of a new measurement | Compare `timestamp` with the previous reply (`14-lib-reading-state.md` A8.3) |
 | An Infotainment command (`climateOn()`, `chargeStart()`, `honkHorn()` …) → `NoSession` | No Infotainment session yet, or the cached session is stale | Call `startSession(setOf(VehicleDomain.INFOTAINMENT))`, then send the command again: nothing was sent |
 | Every Infotainment command → `Uncertain(Timeout(afterSend = true))`, while VCSEC commands work | Infotainment is asleep: commands never wake it, and a cached session says nothing about sleep | Read `vehicleStatus()`; if `ASLEEP`, wake the vehicle and wait for `AWAKE` (`14-lib-reading-state.md` A8.2). Read the state before sending the command again: it may have run |
