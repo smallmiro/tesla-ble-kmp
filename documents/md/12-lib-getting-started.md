@@ -11,7 +11,7 @@ Adding the library: "Add the library" below (summary in `11-lib-overview.md` §I
 ### iOS: Swift Package Manager
 
 1. In Xcode choose **File > Add Package Dependencies…** and enter `https://github.com/smallmiro/tesla-ble-kmp`.
-2. Dependency rule **Up to Next Major Version**, from `1.0.0`. Add the library product `Teslable` to the app target.
+2. Dependency rule **Up to Next Major Version**, from `1.1.0`. Add the library product `Teslable` to the app target.
 3. App target: deployment target iOS 16.0 or later, and `NSBluetoothAlwaysUsageDescription` in `Info.plist`
    (`17-lib-platform-notes.md` §iOS).
 4. Simulator builds work on an Apple Silicon Mac only. If a simulator build builds every architecture (for example a
@@ -30,7 +30,7 @@ let package = Package(
     platforms: [.iOS(.v16)],
     products: [.library(name: "VehicleFeature", targets: ["VehicleFeature"])],
     dependencies: [
-        .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.0.0"),
+        .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.1.0"),
     ],
     targets: [
         .target(name: "VehicleFeature", dependencies: [.product(name: "Teslable", package: "tesla-ble-kmp")]),
@@ -77,8 +77,7 @@ TeslaBle.create → keys.getOrCreate() → scan(vin).first() → connect(vin, ke
 
 Invariants:
 
-- Every call that talks to the vehicle or the key store returns `VehicleResult<T>` (`Success` / `Uncertain` / `Failure`).
-  Failures are values, not exceptions. Only caller cancellation propagates (`CancellationException`).
+- Ordinary state reads, commands and key store operations return `VehicleResult<T>` (`Success` / `Uncertain` / `Failure`). `StateQueries.read` includes this result in its report. Automatic DRIVE compression detection returns `DriveCompressionDetection`. Caller cancellation propagates (`CancellationException`).
 - Create **one** `TeslaBle` per app process and call `close()` (suspend) when done. `close()` disconnects every vehicle
   still connected.
 - One `Vehicle` per connection. Always call `vehicle.disconnect()`, even after the link dropped

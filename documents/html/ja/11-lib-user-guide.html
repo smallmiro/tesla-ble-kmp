@@ -454,7 +454,7 @@ main.content { min-width:0; width:100%; max-width:none; margin:0; padding:36px 4
 <div class="guide-layout"><nav class="guide-nav" aria-label="目次"><strong>目次</strong><a href="#setup">インストールとプロジェクト設定</a><a href="#api">メソッド別 API リファレンス</a><a href="#models">クラスと戻り値のデータ構造</a><a href="#schemas">getState の全フィールドスキーマ</a><a href="#ch11">11. ライブラリ概要</a><a href="#ch12">12. ライブラリ入門</a><a href="#ch13">13. キーとペアリング</a><a href="#ch14">14. 車両状態の取得</a><a href="#ch15">15. コマンド</a><a href="#ch16">16. エラー処理</a><a href="#ch17">17. プラットフォームノート</a><a href="#ch18">18. トラブルシューティング</a><a href="#ch19">19. アーキテクチャ</a></nav>
 <main class="content" id="guide-top"><div class="guide-intro"><h1>Tesla BLE KMP 利用ガイド</h1><p class="lead">インストールからキー登録、状態取得、すべての制御 API まで。アプリ開発に必要な説明と例を一つの文書にまとめました。</p><p class="guide-meta">M6 第1段階時点(iOS Swift パッケージ) · Android 12+ · iOS 16+<br>スタイルとスクリプトを含むためオフラインで開けます。言語切り替えには他の言語のファイルが必要です。</p></div>
 <section class="chapter" id="setup"><h2>インストールとプロジェクト設定</h2><p>iOS ライブラリは 1.0.0 から Swift パッケージとして公開されています。Android と JVM はまだ公開されていない(Maven Central は後日)ため、ソースからビルドし、仮の Maven 座標を作って使わないでください。CocoaPods はサポートしません。ビルド時の依存関係の取得にはインターネットが必要ですが、車両との通信は BLE のみです。</p>
-<h3>iOS: Swift Package Manager</h3><p>Xcode で File &gt; Add Package Dependencies を選び、下の URL を入力し、依存関係ルール Up to Next Major Version と開始バージョン 1.0.0 を選んで Teslable プロダクトをアプリターゲットに追加します。Package.swift では、パッケージを dependencies に、プロダクトをターゲットの dependencies に追加します。</p><pre><code class="language-swift">.<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.0.0"</span>)
+<h3>iOS: Swift Package Manager</h3><p>Xcode で File &gt; Add Package Dependencies を選び、下の URL を入力し、依存関係ルール Up to Next Major Version と開始バージョン 1.1.0 を選んで Teslable プロダクトをアプリターゲットに追加します。Package.swift では、パッケージを dependencies に、プロダクトをターゲットの dependencies に追加します。</p><pre><code class="language-swift">.<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.1.0"</span>)
 .<span class="f">product</span>(name: <span class="s">"Teslable"</span>, package: <span class="s">"tesla-ble-kmp"</span>)</code></pre><p>要件: iOS 16 以上、Info.plist の NSBluetoothAlwaysUsageDescription。フレームワークは静的(static)で、実機用 arm64 とシミュレーター用 arm64 のスライスだけを含みます。シミュレーターは Apple Silicon Mac で使い、すべてのアーキテクチャをビルドするシミュレータービルド(例: Release)では EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64 を設定します。シミュレーターには Bluetooth がないためスキャンと接続には実機 iPhone が必要で、シミュレーターで Keychain を使うにはアプリの署名が必要です(ad-hoc 署名で十分)。詳細は<a href="#ch17">プラットフォーム設定</a>と<a href="#ch18">トラブルシューティング</a>を参照。</p><p>import Teslable を使います。Swift には Kotlin のデフォルト引数のオーバーロードがないため、timeout: nil を含む全引数を指定します。時間制限は withSeconds と Timeouts を使います。Swift の全例は<a href="#ch12">開始手順</a>と<a href="#ch17">プラットフォーム設定</a>を参照。以下の設定はログを出力しません。</p><pre><code class="language-swift"><span class="k">import</span> <span class="t">Teslable</span>
 <span class="k">let</span> ble = <span class="t">TeslaBle</span>.companion.<span class="f">create</span>(
     platform: <span class="t">PlatformContext</span>(),
@@ -2792,13 +2792,13 @@ message PreconditionSchedule {
 <tr><td>ブロードキャストイベント <code>vehicle.events</code> (<code>VehicleEvent</code>) と <code>VehicleStatus.gear</code></td><td>#91 (M5 より前)</td><td><span class="badge ok">完了</span> ブロードキャスト自体は実車で確認済み。<code>events</code> API は FakeVehicle のテストで確認 (実車での確認はこれから)</td><td><a href="#ch14-sec-b-library">14</a>, <a href="#ch12-sec-events">12</a></td></tr>
 <tr><td>ロックされた iPhone のためのキーアクセシビリティ: <code>KeyAccessibility</code>、<code>VehicleKey.accessibility</code>、<code>KeyStoreError.Locked</code>。先に読み込んだキーを電話のロックが妨げると、<code>startSession()</code> も再試行せずに <code>Locked</code> を返し、保存済みのセッションは残る(#96)</td><td>#91 (M5 より前)</td><td><span class="badge ok">完了</span> 単体テストとフェイクで確認。キーチェーンの往復、ロック中の iPhone で Secure Enclave が返すエラー、ロック中の iPhone での使用は後で実機で確認</td><td><a href="#ch13-sec-accessibility">13</a>, <a href="#ch16">16</a>, <a href="#ch17-sec-keys">17</a></td></tr>
 <tr><td>インフォテインメントの状態クエリ <code>getState(category)</code>、12 カテゴリ</td><td>M5 (残りより先)</td><td><span class="badge ok">完了</span> FakeVehicle のテストと、実車 1 台で 12 カテゴリ中 11 カテゴリの応答を iOS から観測。残る確認項目は #118 で追跡</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-getstate">16</a></td></tr>
-<tr><td>DRIVE 応答圧縮の選択 (FR-107)</td><td>#177</td><td>iOS プレリリース <code>1.1.0-beta.2</code> と Android のソースで利用できます。通常の DRIVE データ取得に自動判定または手動設定を適用できます。iOS の試験ではファームウェア 2026.38.3.2 で圧縮応答を確認しました。受信中断時間の短縮効果は今後の実車検証で確認します。</td><td><a href="#ch14-sec-drive-compression">14</a></td></tr>
-<tr><td>状態取得のタイムアウト時の応答観測 (FR-106)</td><td>#177</td><td><span class="badge ok">ソースで利用可能</span> Android と iOS で利用できます。実車での検証は今後の予定です (#118)。</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-query-observation">16</a></td></tr>
+<tr><td>DRIVE 応答圧縮の選択 (FR-107)</td><td>#177</td><td>iOS 正式リリース <code>1.1.0</code> と Android のソースで利用できます。通常の DRIVE データ取得に自動判定または手動設定を適用できます。iOS の試験ではファームウェア 2026.38.3.2 で圧縮応答を確認しました。受信中断時間の短縮効果は今後の実車検証で確認します。</td><td><a href="#ch14-sec-drive-compression">14</a></td></tr>
+<tr><td>状態取得のタイムアウト時の応答観測 (FR-106)</td><td>#177</td><td><span class="badge ok">利用可能</span> iOS <code>1.1.0</code> と Android のソースで利用できます。実車での検証は今後の予定です (#118)。</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-query-observation">16</a></td></tr>
 <tr><td>接続スキャンの観測 <code>Vehicle.scanObservation</code> (スキャンで見つかるまでの時間、信号強度、オープン試行番号) と観察ログの <code>[connect:scan-hit]</code> 行 (FR-038)</td><td>#134 (M5 とは別)</td><td><span class="badge ok">完了</span> フェイクのコネクターのテストと 2026-11-13 および 2026-11-14 の iOS 接続 4 件で確認済み。Android 実機での確認は未実施</td><td><a href="#ch12-sec-scan-observation">12</a>, <a href="#ch18-sec-observe">18</a></td></tr>
 <tr><td>保存済みセッションのカウンターを使う前に予約: アプリが <code>disconnect()</code> なしで終了した後、次回起動の最初のリクエストが 1 回拒否されることはなくなりました (FR-017, ADR-0016, API の変更なし)</td><td>H17 (M5 とは別)</td><td><span class="badge ok">完了</span> FakeVehicle のテストで確認済み、実車確認は未実施</td><td><a href="#ch17-sec-cache">17</a>, <a href="#ch19-sec-cache">19</a>, <a href="#ch16">16</a></td></tr>
 <tr><td>インフォテインメントのコマンド: 空調、充電と電源、充電ポート、ウィンドウとサンルーフ、ホーンとライト、セントリーとバレーモード、メディア、ソフトウェアアップデート、<code>ping()</code> まで 51 メソッド (FR-034, FR-050–053, FR-060–085, FR-090–092)</td><td>M5</td><td><span class="badge ok">完了</span> FakeVehicle のテストと Swift の型チェックで確認。BLE での音量調整の条件を含め、実車での確認はこれからです (#118)。</td><td><a href="#ch15-sec-cc">15</a>, <a href="#ch16-sec-invalid-argument">16</a>, <a href="#ch17-sec-swift-commands">17</a></td></tr>
 <tr><td>サンプルアプリの空調と充電 (SFR-001, SFR-002, SFR-025)</td><td>M5</td><td><span class="badge ok">完了</span> Android と iOS のサンプルの単体テストで確認。実機での確認はこれから (#118)</td><td>サンプルアプリ仕様 (<code>samples/documents/</code>)</td></tr>
-<tr><td>iOS 用パッケージ: Swift Package Manager、GitHub Release に添付する静的な <code>Teslable.xcframework</code> (ADR-0017)</td><td>M6 第 1 段階</td><td><span class="badge ok">完了</span> <code>1.0.0</code> をリリース済み (タグ <code>v1.0.0</code>、2026-11-15)。公開パッケージを独立したコンシューマーアプリで確認 (実機ビルドとシミュレーターのテスト)</td><td><a href="#ch11-sec-install">インストール</a>, <a href="#ch12-sec-install">12</a>, <a href="#ch17-sec-ios">17</a></td></tr>
+<tr><td>iOS 用パッケージ: Swift Package Manager、GitHub Release に添付する静的な <code>Teslable.xcframework</code> (ADR-0017)</td><td>M6 第 1 段階</td><td><span class="badge ok">利用可能</span> 現在のバージョンは <code>1.1.0</code> です。SwiftPM の初回リリースは 2026-11-15 の <code>1.0.0</code> です。</td><td><a href="#ch11-sec-install">インストール</a>, <a href="#ch12-sec-install">12</a>, <a href="#ch17-sec-ios">17</a></td></tr>
 <tr><td>Android と JVM 用パッケージ: Maven Central</td><td>M6 第 2 段階</td><td><span class="badge warn">予定</span> 開発は完了していますが、実際の Android 端末での確認が終わっていません。それまではソースからビルドしてください</td><td><a href="#ch11-sec-install">インストール</a></td></tr>
 </tbody>
 </table>
@@ -2821,16 +2821,16 @@ message PreconditionSchedule {
 <p>iOS のライブラリは Swift パッケージです。リポジトリのルートにある <code>Package.swift</code> が、各 GitHub Release に添付された静的な <code>Teslable.xcframework</code> を指しているため、パッケージの URL はリポジトリの URL と同じです。</p>
 <ol class="steps">
 <li>Xcode で <strong>File &gt; Add Package Dependencies…</strong> を選び、<code>https://github.com/smallmiro/tesla-ble-kmp</code> を入力します。</li>
-<li>DRIVE 応答圧縮を使うには、Xcode で <strong>Exact Version</strong> を選び、<code>1.1.0-beta.2</code> を指定するか、XcodeGen で <code>exactVersion: "1.1.0-beta.2"</code> を指定してください。SwiftPM では <code>.package(url: "https://github.com/smallmiro/tesla-ble-kmp", exact: "1.1.0-beta.2")</code> を使います。</li>
-<li>依存ルールに <code>1.0.0</code> からの <strong>Up to Next Major Version</strong> を選び、アプリのターゲットにプロダクト <code>Teslable</code> を追加します。</li>
+<li>依存ルールに <code>1.1.0</code> からの <strong>Up to Next Major Version</strong> を選び、アプリのターゲットにプロダクト <code>Teslable</code> を追加します。</li>
 <li>Swift のコードに <code>import Teslable</code> と書きます。</li>
 </ol>
 <p><code>Package.swift</code> では次の 2 行を使います。</p>
-<pre><code class="language-swift">.<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.0.0"</span>)
+<pre><code class="language-swift">.<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.1.0"</span>)
 <span class="c">// ターゲットの dependencies に追加:</span>
 .<span class="f">product</span>(name: <span class="s">"Teslable"</span>, package: <span class="s">"tesla-ble-kmp"</span>)</code></pre>
 <ul>
 <li><strong>要件:</strong> iOS 16 以降と、<code>Info.plist</code> の <code>NSBluetoothAlwaysUsageDescription</code>。フレームワークは静的です。</li>
+<li>このリリースにバージョンを固定するには、Xcode で <strong>Exact Version</strong> を選び、<code>1.1.0</code> を指定するか、XcodeGen で <code>exactVersion: "1.1.0"</code> を指定してください。SwiftPM では <code>.package(url: "https://github.com/smallmiro/tesla-ble-kmp", exact: "1.1.0")</code> を使います。</li>
 <li><strong>シミュレーター:</strong> Apple Silicon Mac のみ。Release ビルドのようにすべてのアーキテクチャをビルドするシミュレーター向けビルドには <code>EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64</code> が必要です。<a href="#ch17-sec-ios">17. プラットフォームノート</a>を参照してください。</li>
 <li><strong>バージョン</strong>はセマンティックバージョニングに従います。公開 API を壊すリリースは新しいメジャーバージョンになるため、<strong>Up to Next Major Version</strong> は互換性のあるリリースだけを取り込みます。</li>
 <li><strong>CocoaPods はサポートしません。</strong> CocoaPods trunk は 2026-12-02 から読み取り専用になります。</li>
@@ -2898,7 +2898,7 @@ message PreconditionSchedule {
 <h4>iOS: Swift Package Manager</h4>
 <ol class="steps">
 <li>Xcode で <strong>File &gt; Add Package Dependencies…</strong> を選び、<code>https://github.com/smallmiro/tesla-ble-kmp</code> を入力します。</li>
-<li>依存ルールに <code>1.0.0</code> からの <strong>Up to Next Major Version</strong> を選び、アプリのターゲットにライブラリのプロダクト <code>Teslable</code> を追加します。</li>
+<li>依存ルールに <code>1.1.0</code> からの <strong>Up to Next Major Version</strong> を選び、アプリのターゲットにライブラリのプロダクト <code>Teslable</code> を追加します。</li>
 <li>アプリのデプロイメントターゲットを iOS 16.0 以降にし、<code>Info.plist</code> に <code>NSBluetoothAlwaysUsageDescription</code> を追加します (<a href="#ch17-sec-ios">プラットフォームノート</a>)。</li>
 <li>シミュレーターは Apple Silicon Mac で使います。Release ビルドのように、シミュレーター向けビルドがすべてのアーキテクチャをビルドする場合は、アプリのターゲットに <code>EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64</code> を設定します。</li>
 <li><code>import Teslable</code> と書き、下の <a href="#ch12-sec-swift">Swift (iOS)</a> に進みます。</li>
@@ -2912,7 +2912,7 @@ message PreconditionSchedule {
     platforms: [.<span class="f">iOS</span>(.v16)],
     products: [.<span class="f">library</span>(name: <span class="s">"VehicleFeature"</span>, targets: [<span class="s">"VehicleFeature"</span>])],
     dependencies: [
-        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.0.0"</span>),
+        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.1.0"</span>),
     ],
     targets: [
         .<span class="f">target</span>(name: <span class="s">"VehicleFeature"</span>, dependencies: [.<span class="f">product</span>(name: <span class="s">"Teslable"</span>, package: <span class="s">"tesla-ble-kmp"</span>)]),
@@ -2949,7 +2949,7 @@ message PreconditionSchedule {
 
 <h3 id="ch12-sec-rules">5 つのルール</h3>
 <ul>
-<li><strong>結果は値です。</strong> 車両やキーストアへの呼び出しはすべて <code>VehicleResult</code> (<code>Success</code>、<code>Uncertain</code>、<code>Failure</code>) を返します。自分のコルーチンがキャンセルされた場合を除き、例外は投げられません。</li>
+<li><strong>結果は値です。</strong> 通常の状態取得、コマンド、キーストア操作は <code>VehicleResult</code> を返し、その結果は <code>Success</code>、<code>Uncertain</code>、<code>Failure</code> のいずれかです。<code>StateQueries.read</code> はこの結果をレポートに含めます。DRIVE 応答圧縮の自動判定は <code>DriveCompressionDetection</code> を返します。呼び出し元のキャンセルは伝播します。</li>
 <li><strong><code>TeslaBle</code> はアプリに 1 つです。</strong> 使い終わったら <code>close()</code> を呼びます。まだ接続中の車両があれば、それも切断されます。</li>
 <li><strong>必ず切断します。</strong> リンクがすでに切れていても <code>vehicle.disconnect()</code> を呼びます。セッションキャッシュを保存し、セッションキーを消去し、車両の BLE スロットを解放します。2 回呼んでも問題ありません。</li>
 <li><strong>読み取りにキーは必須ではありません。</strong> 3 つのクエリには <code>connect(vin, key = null)</code> で十分です。セッションの開始にはキーが必要です。</li>
@@ -3648,7 +3648,7 @@ vehicle.<span class="f">addKeyRequest</span>(key.publicKey).<span class="f">coll
 <p>同じ接続で 1 回の取得だけ圧縮設定を指定するには、Swift では <code>StateQueryOptions.companion.create(timeout: nil).withDriveCompression(enabled: enabled)</code> を渡します。Kotlin では <code>StateQueryOptions.create().withDriveCompression(enabled)</code> を使います。<code>StateQueries.read</code> を呼び出し、通常の車両データとして <code>report.result</code> を読み取ってください。<a href="#ch16-sec-query-observation">状態取得のエラー</a></p>
 <p>このオプションを有効にすると、圧縮応答と非圧縮応答の両方について GCM 認証とリプレイ防止の検査を行います。受信フラグの <code>0x08</code> ビットが圧縮を示します。SDK は入力が最大 1,024 バイト、出力が最大 16,384 バイトの完全な単一の zlib ストリームを処理し、元の <code>CarServer.Response.vehicleData</code> のフィールドを読み取ります。</p>
 <p>BLE ハンドシェイクからは、インストール済みのファームウェアのバージョンや圧縮への対応状況は分かりません。対応する最小バージョンも未確認です。ファームウェア <code>2026.38.3.2</code> の車両 1 台でルート設定中に行った iOS の試験では、圧縮を要求した 30 回すべてで圧縮応答 (239～251 バイト) を、基準となる 30 回すべてで非圧縮応答 (325～336 バイト) を受信しました。受信中断時の効果はまだ測定できていません。<a href="https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664063579">実測結果</a> · <a href="https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664078578">ファームウェア</a></p>
-<h4 id="ch14-sec-drive-probe">読み取り専用の DRIVE 圧縮試験 (実験用ビルド)</h4>
+<h4 id="ch14-sec-drive-probe">読み取り専用の DRIVE 圧縮試験</h4>
 <p>Infotainment セッションを確立してから、圧縮の無効と有効を交互に切り替えて <code>StateQueries.probeDrive(vehicle, requestCompression, timeout)</code> を呼び出します。Swift では <code>try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)</code> を呼び出します。各呼び出しでフラグ <code>0x02</code> または <code>0x12</code> を使って DRIVE 取得を 1 件認可し、設定済みのタイムアウトまたは呼び出し時に指定したタイムアウトを適用します。外部の車両実装では送信前に <code>unavailable</code> を返します。呼び出し元のキャンセルは伝播します。</p>
 <p><code>DriveProbeReport</code> はスカラー値のメタデータを保持します。GCM 認証とリプレイ検査を通過した応答のフラグは <code>replyFlags</code>、ペイロードのサイズは <code>payloadBytes</code> で確認できます。<code>decodedBytes</code> は非圧縮ペイロードまたは展開を完了したペイロードのバイト数です。サイズやフラグが不明の場合は <code>-1</code> です。結果が <code>drive</code> なら、<code>wrapper</code> の候補である <code>car-server-response</code> と <code>vehicle-data</code> のうち一方だけで DRIVE フィールドを識別できたことを示します。ほかのラッパー値は <code>both</code>、<code>unknown</code>、<code>unavailable</code> です。</p>
 <p>ほかの結果は <code>ambiguous</code>、<code>unknown-wrapper</code>、<code>invalid-zlib</code>、<code>size-limit</code>、<code>unexpected-compression</code>、<code>authenticated-mtu-fault</code>、<code>authenticated-fault</code>、<code>timeout-before-send</code>、<code>timeout-no-response</code>、<code>timeout-observed</code>、<code>timeout-unverified-mtu</code>、<code>unavailable</code>、<code>error</code> です。<code>timeout-before-send</code> は、最初の BLE 書き込みを開始する前に期限に達したことを示します。書き込み後のタイムアウトとは区別して集計してください。書き込みの確認を待っている間に要求に対応する応答が届く場合があります。その間にタイムアウトすると、応答を観測したことは記録されますが、フラグとサイズは不明です。圧縮を明示的に有効にした場合に限り、チェックサムが有効な単一の RFC 1950 ストリームを扱います。上限は入力 1,024 バイト、出力 16,384 バイトです。すべての試験レポートで、<code>unverifiedMtuFaults</code> は、要求に対応した応答のうち、GCM 検証に失敗し fault 25 を報告した件数です。暗号プロバイダーで失敗の原因を特定できなかった場合も含みます。</p>

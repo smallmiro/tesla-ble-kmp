@@ -16,16 +16,16 @@
 - 상태 읽기: 키 없이 쓰는 `vehicleStatus()`와, 인포테인먼트 12개 범주(배터리, 공조, 주행, 위치…)를 읽는 `getState()`.
 - 명령: 잠금, 잠금 해제, 트렁크 등 VCSEC 명령과 인포테인먼트 명령 51개(공조, 충전, 창문, 미디어, 소프트웨어 업데이트…).
 - 차량의 실시간 브로드캐스트(`vehicle.events`)와, 다음 실행에서 핸드셰이크를 건너뛰게 하는 세션 캐시.
-- 모든 호출이 값(`Success`, `Uncertain`, `Failure`)을 돌려주므로, 앱은 "차량이 실행했을 수 있음"과 "실행되지 않음"을 구분할 수 있습니다.
+- 일반 조회와 명령은 `Success`, `Uncertain`, `Failure`를 반환합니다. `StateQueries.read`는 같은 결과와 함께 해당 조회의 진단 정보를 반환합니다.
 
 ## 상태
 
 | 플랫폼 | 상태 |
 |---|---|
-| iOS | Swift Package Manager로 **사용 가능**, 버전 `1.0.0`(iOS 16 이상) |
+| iOS | Swift Package Manager로 **사용 가능**, 버전 `1.1.0`(iOS 16 이상) |
 | Android | **곧 제공 예정.** 개발은 끝났지만 실제 Android 기기 테스트가 아직 끝나지 않았습니다. Maven Central 릴리스를 기다려 주세요. 그때까지는 [소스에서 빌드](documents/md/12-lib-getting-started.md#android-and-jvm-build-from-source)할 수 있습니다 |
 
-일부 기능은 가짜 차량(fake-vehicle) 테스트는 통과했지만 아직 실제 차량에서 확인하지 못했습니다. 특히 인포테인먼트 명령과 `getState()`가 그렇습니다. 체크리스트는 이슈 [#118](https://github.com/smallmiro/tesla-ble-kmp/issues/118)에 있습니다. 영역별 상태는 [`documents/md/11-lib-overview.md`](documents/md/11-lib-overview.md)의 "Status" 표에 있습니다.
+펌웨어 `2026.38.3.2` 차량 한 대에서 압축을 요청한 DRIVE 비교 조회 30회 모두 인증된 압축 응답을 받았습니다. 장시간 주행 데이터 수신 공백을 줄이는지는 실차 검증 대상입니다. [실측 결과](docs/analysis/2026-12-13-177-roadmo-compression.md) · [실차 검증 항목](https://github.com/smallmiro/tesla-ble-kmp/issues/118)
 
 ## 설치 (iOS)
 
@@ -35,13 +35,13 @@ Xcode에서 **File > Add Package Dependencies…** 를 선택하고
 https://github.com/smallmiro/tesla-ble-kmp
 ```
 
-를 입력한 뒤, 의존성 규칙으로 `1.0.0`부터 **Up to Next Major Version**을 고르고 앱 타깃에 `Teslable` 프로덕트를 추가합니다.
+를 입력한 뒤, 의존성 규칙으로 `1.1.0`부터 **Up to Next Major Version**을 고르고 앱 타깃에 `Teslable` 프로덕트를 추가합니다.
 
 `Package.swift`에서는 다음과 같이 씁니다.
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.0.0"),
+    .package(url: "https://github.com/smallmiro/tesla-ble-kmp", from: "1.1.0"),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "Teslable", package: "tesla-ble-kmp")]),
@@ -116,6 +116,17 @@ func run(vinText: String) async {
 ```
 
 `DebugLogger()`는 개발 빌드 전용입니다. 다음으로: 새 키 페어링(`documents/md/13-lib-pairing.md`), 명령(`documents/md/15-lib-commands.md`), 오류 처리(`documents/md/16-lib-errors.md`).
+
+## DRIVE 응답 압축
+
+새 연결은 압축이 꺼진 상태로 시작합니다. 앱이 자동 모드를 사용하면 인포테인먼트 세션이 준비된 뒤 `detectDriveCompression`을 호출하세요. 같은 연결에서 압축 끔·켬을 한 번씩 비교하고, 결과를 판별하면 이후 DRIVE 조회에 적용합니다.
+
+```swift
+let mode = try await StateQueries.shared.detectDriveCompression(vehicle: vehicle, timeout: nil)
+let result = try await vehicle.getState(category: .drive, timeout: nil)
+```
+
+수동 설정은 새 연결마다 `StateQueries.shared.setDriveCompression(vehicle: vehicle, enabled: enabled)`로 적용합니다. `StateQueries.read`에서는 한 번의 조회에만 적용할 압축 옵션을 지정할 수도 있습니다. [DRIVE 압축과 판별 결과](documents/html/ko/14-lib-reading-state.html#sec-drive-compression)
 
 ## Android
 

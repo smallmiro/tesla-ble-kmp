@@ -73,7 +73,7 @@
 <h3>iOS: Swift Package Manager</h3>
 <ol class="steps">
 <li>Xcode에서 <strong>File &gt; Add Package Dependencies…</strong>를 선택하고 <code>https://github.com/smallmiro/tesla-ble-kmp</code>를 입력합니다.</li>
-<li>의존성 규칙으로 <code>1.0.0</code>부터 <strong>Up to Next Major Version</strong>을 선택하고, 앱 타깃에 라이브러리 프로덕트 <code>Teslable</code>을 추가합니다.</li>
+<li>의존성 규칙으로 <code>1.1.0</code>부터 <strong>Up to Next Major Version</strong>을 선택하고, 앱 타깃에 라이브러리 프로덕트 <code>Teslable</code>을 추가합니다.</li>
 <li>앱의 배포 타깃을 iOS 16.0 이상으로 설정하고, <code>Info.plist</code>에 <code>NSBluetoothAlwaysUsageDescription</code>을 추가합니다(<a href="17-lib-platform-notes.html#sec-ios">플랫폼 노트</a>).</li>
 <li>시뮬레이터는 Apple Silicon Mac에서 사용하세요. Release 빌드처럼 시뮬레이터 빌드가 모든 아키텍처를 빌드한다면, 앱 타깃에 <code>EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64</code>를 설정합니다.</li>
 <li><code>import Teslable</code>을 쓰고 아래의 <a href="#sec-swift">Swift (iOS)</a>로 이어 갑니다.</li>
@@ -87,7 +87,7 @@
     platforms: [.<span class="f">iOS</span>(.v16)],
     products: [.<span class="f">library</span>(name: <span class="s">"VehicleFeature"</span>, targets: [<span class="s">"VehicleFeature"</span>])],
     dependencies: [
-        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.0.0"</span>),
+        .<span class="f">package</span>(url: <span class="s">"https://github.com/smallmiro/tesla-ble-kmp"</span>, from: <span class="s">"1.1.0"</span>),
     ],
     targets: [
         .<span class="f">target</span>(name: <span class="s">"VehicleFeature"</span>, dependencies: [.<span class="f">product</span>(name: <span class="s">"Teslable"</span>, package: <span class="s">"tesla-ble-kmp"</span>)]),
@@ -124,7 +124,7 @@
 
 <h2 id="sec-rules">다섯 가지 규칙</h2>
 <ul>
-<li><strong>결과는 값입니다.</strong> 차량이나 키 보관소에 대한 모든 호출은 <code>VehicleResult</code>(<code>Success</code>, <code>Uncertain</code>, <code>Failure</code>)를 반환합니다. 호출한 쪽의 코루틴이 취소된 경우를 빼고는 예외를 던지지 않습니다.</li>
+<li><strong>결과는 값입니다.</strong> 일반 상태 조회, 제어 명령, 키 저장소 작업은 <code>VehicleResult</code>를 반환하며, 그 결과는 <code>Success</code>, <code>Uncertain</code>, <code>Failure</code> 중 하나입니다. <code>StateQueries.read</code>는 이 결과를 리포트에 담습니다. DRIVE 압축 자동 판별은 <code>DriveCompressionDetection</code>을 반환합니다. 호출을 취소하면 취소가 전파됩니다.</li>
 <li><strong>앱마다 <code>TeslaBle</code> 하나.</strong> 다 쓰면 <code>close()</code>를 호출하세요. 아직 연결된 차량이 있으면 함께 연결을 끊습니다.</li>
 <li><strong>항상 연결을 끊으세요.</strong> 링크가 이미 끊겼더라도 <code>vehicle.disconnect()</code>를 호출하세요. 세션 캐시를 저장하고, 세션 키를 지우고, 차량의 BLE 슬롯을 비웁니다. 두 번 호출해도 괜찮습니다.</li>
 <li><strong>읽기에는 키가 없어도 됩니다.</strong> 세 가지 조회에는 <code>connect(vin, key = null)</code>로 충분합니다. 세션을 시작하려면 키가 필요합니다.</li>
