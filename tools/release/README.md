@@ -10,7 +10,7 @@ The iOS library ships as a static `Teslable.xcframework` in a zip attached to a 
 | File | What it does |
 |---|---|
 | `build-xcframework.sh` | Full release build of `Teslable.xcframework`, checks (slices, iOS 16, Swift interface, static, an absolute Kotlin compile unit name, no build-machine paths), then `build/release/Teslable.xcframework.zip` and its `.sha256` (`swift package compute-checksum`). Every run gives a new checksum. |
-| `check-consumer-ios.sh` | Builds an isolated consumer app (`consumer-ios/`) that links the XCFramework through SwiftPM: device build, a Release device archive whose app dSYM must hold the Kotlin debug info, and simulator tests (5 for the local framework, 4 shared tests for a published version). No arguments: rebuilds first. `--no-build`: uses `build/release/`. `--remote <version>`: uses the published package. |
+| `check-consumer-ios.sh` | Builds an isolated SwiftPM consumer app for iPhone, archives its Release build with Kotlin debug info and runs simulator tests. The local framework and beta.2 run six tests, beta.1 runs five and 1.0.0 runs the four shared tests. Run with `--no-build` to use an existing local XCFramework or `--remote <version>` to resolve a published package. |
 | `prepare.sh <version>` | Release phase 1: a branch with one commit that writes `Package.swift`. |
 | `publish.sh <version>` | Release phase 2: tag, GitHub Release, remote checks. |
 | `release-lib.sh` | Values and functions shared by `prepare.sh` and `publish.sh` (sourced, not run). `check-consumer-ios.sh` takes the repository URL and the `X.Y.Z` version check from it too. |
@@ -42,7 +42,7 @@ git push origin release/v1.1.0-beta.1
 tools/release/publish.sh 1.1.0-beta.1
 ```
 
-Preparation builds the Release XCFramework and creates the manifest commit on the versioned branch. Publication checks the remote release branch, its source parent and the binary checksum. It publishes a GitHub prerelease with Latest disabled. The remote consumer resolves the exact version and tagged revision and compiles the probe call. App-specific notes can accompany a beta in `notes/<version>.md`. Keep the beta manifest on the release branch.
+Preparation builds the Release XCFramework and creates the manifest commit on the versioned branch. Publication checks the remote release branch, its source parent and the binary checksum. It publishes a GitHub prerelease with Latest disabled. The remote consumer resolves the exact version and tagged revision and compiles the public DRIVE calls for that version. App-specific notes can accompany a beta in `notes/<version>.md`. Keep the beta manifest on the release branch.
 
 ### 1. Prepare (branch and pull request)
 
