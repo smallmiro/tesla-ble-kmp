@@ -4485,6 +4485,14 @@ An enabled read accepts authenticated compressed and uncompressed responses on t
 
 The SDK does not receive an installed firmware version or a compression capability in the BLE session handshake. `SoftwareUpdateState.version` describes an update. A minimum firmware for compression is unknown. On iOS with firmware `2026.38.3.2`, a route-active probe received 30/30 authenticated compressed replies (239–251 bytes) and 30/30 uncompressed controls (325–336 bytes). The effect during a DRIVE outage and on other firmware still requires vehicle testing. [Field report](https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664063579) · [Firmware](https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664078578)
 
+### DRIVE reply sizes from vehicle captures
+
+Earlier captures recorded successful encrypted application payloads up to 350 B inside `RoutableMessage`. The vehicle's effective response-size limit remains unknown. In the #190 capture, authenticated replies across the sampled categories carried 48–325 B of payload and 102–106 B of envelope overhead. The largest serialized message was 428 B. The BLE transport adds a two-byte length prefix, then splits the message into GATT chunks. The negotiated ATT MTU controls chunking. The SDK's separate input and expansion limits still apply. [Roadmo capture #190](https://github.com/smallmiro/tesla-ble-kmp/issues/190)
+
+The decoded `VehicleData` may include `location_state` even when an app requests DRIVE. The destination string contributes its UTF-8 byte length plus protobuf field overhead. A longer destination alone can push an otherwise identical uncompressed reply beyond that observed payload size. In the #190 drive, 257 successful compression-on reads produced decoded `VehicleData` larger than 350 B, up to 375 B including location. [Roadmo capture #190](https://github.com/smallmiro/tesla-ble-kmp/issues/190)
+
+An authenticated reply with invalid zlib or an invalid response wrapper returns `Uncertain(BadResponse)`. `StateQueries.read` exposes the reason through `compressionFailure`. The 29 compression-on timeouts had no reply correlated to an open attempt. A frame lost before reassembly completes can also yield `NoResponseObserved`, so the cause of those timeouts remains unknown. [State query errors](16-lib-errors.md#state-query-timeout-observations)
+
 ### A8.1 Categories
 
 `StateCategory` (`dev.mirolab.teslable.model`) has the 12 Go constants in the Go order. All 12 reply messages have a
