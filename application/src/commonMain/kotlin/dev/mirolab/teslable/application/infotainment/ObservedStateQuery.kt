@@ -14,3 +14,11 @@ public class ObservedStateQuery internal constructor(
     /** Count of correlated, unverified size faults with a proven tag mismatch. */
     public val unverifiedMtuFaultCount: Int,
 )
+
+internal enum class StatePayloadFailure(
+    val code: String,
+) {
+    UNEXPECTED_COMPRESSION("unexpected-compression"),
+    INVALID_ZLIB("invalid-zlib"),
+    SIZE_LIMIT("size-limit"),
+}
