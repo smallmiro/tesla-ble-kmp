@@ -12,10 +12,6 @@ final class ClusterStateTests: XCTestCase {
         ClusterState(live: state, link: link, now: now ?? t0)
     }
 
-    func testSpeedStaysEmptyBecauseNoDocumentedApiReportsIt() {
-        XCTAssertEqual(cluster(live(StatusSnapshot(gear: "DRIVE"))).speedText, "—")
-    }
-
     func testGearMapsTheFourKnownValuesAndNothingElse() {
         XCTAssertEqual(ClusterGear(raw: "PARK"), .park)
         XCTAssertEqual(ClusterGear(raw: "REVERSE"), .reverse)
@@ -68,7 +64,7 @@ final class ClusterStateTests: XCTestCase {
             frontDriverDoor: "CLOSED", frontPassengerDoor: "CLOSED", rearDriverDoor: "CLOSED", rearPassengerDoor: "CLOSED",
             frunk: "CLOSED", trunk: "CLOSED", chargePort: "CLOSED"
         )
-        XCTAssertEqual(cluster(live(allClosed)).closureSummary, "방송 기준 모두 닫힘")
+        XCTAssertEqual(cluster(live(allClosed)).closureSummary, "수신 기준 모두 닫힘")
 
         var partial = allClosed
         partial.chargePort = "UNKNOWN"
@@ -81,28 +77,28 @@ final class ClusterStateTests: XCTestCase {
 
         XCTAssertFalse(c.isStale)
         XCTAssertEqual(c.headline, "연결됨")
-        XCTAssertEqual(c.freshness, "3초 전")
+        XCTAssertEqual(c.freshness, "마지막 수신 \(Formatting.clockText(t0)) · 3초 전")
     }
 
-    func testConnectedBeforeAnyBroadcastSaysSoAndDimsTheValues() {
+    func testConnectedBeforeAnyBroadcastReportsNoStatus() {
         let c = cluster(LiveState())
 
         XCTAssertTrue(c.isStale)
         XCTAssertEqual(c.freshness, "받은 상태 없음")
     }
 
-    func testAReconnectStaysDimUntilThatConnectionHearsABroadcast() {
+    func testAReconnectMarksRememberedValuesUntilThatConnectionHearsABroadcast() {
         let reconnected = LiveReducer.linkStarted(live(StatusSnapshot(frontDriverDoor: "OPEN")))
         let c = cluster(reconnected)
 
         XCTAssertTrue(c.isStale)
-        XCTAssertEqual(c.freshness, "마지막 수신 \(Formatting.clockText(t0))")
+        XCTAssertEqual(c.freshness, "이전 연결에서 수신 · \(Formatting.clockText(t0))")
 
         let heard = LiveReducer.reduce(reconnected, MonitorEvent(kind: .status(StatusSnapshot()), raw: [1], unknownFields: []), now: t0)
         XCTAssertFalse(cluster(heard).isStale)
     }
 
-    func testASuccessfulStatusQueryOnTheCurrentLinkClearsTheDimming() {
+    func testASuccessfulStatusQueryOnTheCurrentLinkMakesTheStatusCurrent() {
         let started = LiveReducer.linkStarted(live(StatusSnapshot(frontDriverDoor: "OPEN")))
         XCTAssertTrue(cluster(started).isStale)
 
@@ -111,10 +107,10 @@ final class ClusterStateTests: XCTestCase {
 
         XCTAssertFalse(c.isStale)
         XCTAssertEqual(c.closure(.doorFrontLeft), .closed)
-        XCTAssertEqual(c.freshness, "2초 전")
+        XCTAssertEqual(c.freshness, "마지막 수신 \(Formatting.clockText(t0.addingTimeInterval(1))) · 2초 전")
     }
 
-    func testAQueryResultFromAnEarlierConnectionDoesNotUndimTheNewOne() {
+    func testAQueryResultFromAnEarlierConnectionDoesNotMakeTheStatusCurrent() {
         let first = LiveReducer.linkStarted(LiveState())
         let second = LiveReducer.linkStarted(first)
 
@@ -124,7 +120,7 @@ final class ClusterStateTests: XCTestCase {
         XCTAssertTrue(cluster(late).isStale)
     }
 
-    func testAQueryResultFromBeforeTheVinWasClearedDoesNotUndimTheNextCar() {
+    func testAQueryResultFromBeforeTheVinWasClearedDoesNotMakeTheNextCarCurrent() {
         let before = LiveReducer.linkStarted(LiveState())
         let cleared = LiveReducer.cleared(before)
         let next = LiveReducer.linkStarted(cleared)
@@ -136,12 +132,12 @@ final class ClusterStateTests: XCTestCase {
         XCTAssertTrue(cluster(late).isStale)
     }
 
-    func testAnyOtherLinkStateDimsTheValuesAndNamesTheLastReceivedTime() {
+    func testOtherLinkStatesNameThePreviousReceiptTime() {
         let c = cluster(live(StatusSnapshot()), link: .stopped)
 
         XCTAssertTrue(c.isStale)
         XCTAssertEqual(c.headline, LinkText.of(LinkState<Int>.stopped))
-        XCTAssertEqual(c.freshness, "마지막 수신 \(Formatting.clockText(t0))")
+        XCTAssertEqual(c.freshness, "이전 연결에서 수신 · \(Formatting.clockText(t0))")
         XCTAssertNil(cluster(LiveState(), link: .idle).freshness)
     }
 }

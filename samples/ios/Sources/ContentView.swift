@@ -48,6 +48,9 @@ struct ContentView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+        // 공통 탭에 시트와 확인 창을 두어 접기·펼치기 전의 탭과 대기 중인 결정을 함께 유지한다.
+        .liveSheets(monitor: monitor, continuity: continuity)
+        .commandConfirmation(monitor.keyControl)
         .onAppear {
             monitor.start()
             monitor.scenePhaseChanged(Self.name(of: scenePhase)) // 처음 화면 상태도 남긴다
@@ -90,7 +93,7 @@ struct ContentView: View {
     @ViewBuilder
     private func phonePage(_ tab: AppTab) -> some View {
         switch tab {
-        case .live: NavigationStack { LiveTab(monitor: monitor, continuity: continuity).navigationTitle("Live") }
+        case .live: NavigationStack { LiveTab(monitor: monitor, diagnostics: monitor.diagnostics, continuity: continuity) }
         case .query: NavigationStack { QueryTab(monitor: monitor).navigationTitle("Query") }
         case .log: NavigationStack { LogTab(monitor: monitor, continuity: continuity).navigationTitle("Log") }
         case .control: NavigationStack { ControlTab(monitor: monitor, model: monitor.control).navigationTitle("Control") }

@@ -1,128 +1,104 @@
 import SwiftUI
 
-/// Live 탭(SFR-011, SFR-014, SFR-022): 기어, 속도, 잠금, 차량 사진으로 만든 클러스터. VIN과 연결은 ⚙︎ 시트, 항목별 시각과 이벤트는 상세 시트에 있다.
+/// 폰 Live 탭과 넓은 화면 오른쪽이 같은 연결·차량 정보를 표시한다.
 struct LiveTab: View {
     @ObservedObject var monitor: MonitorModel
+    @ObservedObject var diagnostics: StateDiagnosticsModel
     @ObservedObject var continuity: ScreenContinuity
+    var showsQuickControls = false
     @State private var now = Date()
 
     var body: some View {
         let state = ClusterState(live: monitor.live, link: monitor.link, now: now)
-        VStack(spacing: 8) {
-            header(state)
-            VStack(spacing: 2) {
-                gearRow(state.gear)
-                Text(state.speedText)
-                    .font(.system(size: 88, weight: .bold, design: .rounded).monospacedDigit())
-                    .accessibilityIdentifier("clusterSpeed")
-                Text("km/h").font(.subheadline).foregroundStyle(.secondary)
-                Text(state.lockText).font(.subheadline).foregroundStyle(.secondary).padding(.top, 4)
-            }
-            .opacity(state.isStale ? 0.4 : 1)
-            Button { continuity.showsDetail = true } label: {
-                ClusterCar(photo: ClusterPhoto.photo(for: .phone), state: state).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .buttonStyle(.plain)
-            .opacity(state.isStale ? 0.4 : 1)
-            .accessibilityLabel("차량 상태: \(state.closureSummary)")
-            .accessibilityHint("항목별 시각을 엽니다")
-            footer(state).opacity(state.isStale ? 0.4 : 1)
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // 시스템 화면 모드(라이트/다크)를 따른다. 다크 모드의 시스템 배경은 검정이다.
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .tickingNow($now)
-        .clusterSheets(monitor: monitor, continuity: continuity)
-    }
-
-    private func header(_ state: ClusterState) -> some View {
-        ClusterHeader(state: state) { continuity.showsSettings = true }
-    }
-
-    private func gearRow(_ gear: ClusterGear?) -> some View { ClusterGearRow(gear: gear) }
-
-    private func footer(_ state: ClusterState) -> some View {
-        VStack(spacing: 6) {
-            Text(state.closureSummary).font(.subheadline.weight(.semibold))
-                .foregroundStyle(state.closureSummary.hasSuffix("열림") ? Color.red : .secondary)
-                .multilineTextAlignment(.center)
-            HStack {
-                Label(state.presenceText, systemImage: "person.fill")
-                Spacer()
-                Label(state.sleepText, systemImage: "moon.fill")
-            }
-            .font(.footnote).foregroundStyle(.secondary)
-            Divider()
-            Button { continuity.showsDetail = true } label: {
-                Text(monitor.live.recent.first.map { "\(Formatting.clockText($0.at))  \($0.text)" } ?? "최근 이벤트 없음")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-}
-
-/// 연결 상태 점과 문구, 신선도, VIN과 연결 설정 버튼(⚙︎). Live 탭과 넓은 화면의 오른쪽 영역(SFR-024)이 같이 쓴다.
-struct ClusterHeader: View {
-    let state: ClusterState
-    let onSettings: () -> ()
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Circle().fill(state.isStale ? Color.gray : .green).frame(width: 9, height: 9)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(state.headline).lineLimit(2).accessibilityIdentifier("linkBanner")
+        let drive = DriveSummary(reading: diagnostics.lastDrive, now: now)
+        Form {
+            Section {
+                LabeledContent("연결", value: state.headline)
+                    .accessibilityIdentifier("linkBanner")
+            } footer: {
                 if let freshness = state.freshness { Text(freshness) }
+                if monitor.needsVinSetup { Text("연결 설정에서 VIN을 입력하세요.") }
             }
-            .font(.footnote).foregroundStyle(.secondary)
-            Spacer()
-            Button(action: onSettings) { Image(systemName: "gearshape.fill") }
-                .accessibilityLabel("VIN과 연결 설정")
+            Section {
+                ForEach(HomeStatus.rows(state: state, drive: drive)) { row in
+                    LabeledContent {
+                        VStack(alignment: .trailing) {
+                            Text(row.subtitle)
+                            if let note = row.note {
+                                Text(note).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .multilineTextAlignment(.trailing)
+                    } label: {
+                        Text(row.title)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier(row.id == "speed" ? "clusterSpeed" : row.id)
+                }
+                Button("상태 상세 및 최근 이벤트") { continuity.showsDetail = true }
+            }
+            if showsQuickControls {
+                QuickControlSection(
+                    model: monitor.keyControl,
+                    lockAction: QuickControls.lockAction(for: monitor.live.items[.lock]?.value, isStale: state.isStale)
+                )
+            }
         }
+        .navigationTitle("차량 상태")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("연결 설정") { continuity.showsSettings = true }
+            }
+        }
+        .tickingNow($now)
     }
 }
 
-/// 기어 줄 P R N D. 지금 기어만 진하게 보인다.
-struct ClusterGearRow: View {
-    let gear: ClusterGear?
+private struct QuickControlSection: View {
+    @ObservedObject var model: KeyControlModel
+    let lockAction: ControlButton?
 
     var body: some View {
-        HStack(spacing: 24) {
-            ForEach(ClusterGear.allCases, id: \.self) { item in
-                Text(item.letter)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(item == gear ? Color.primary : Color.primary.opacity(0.25))
+        let control = model.steps.control
+        Section {
+            DisclosureGroup("빠른 제어") {
+                Button(lockAction?.title ?? "잠금 전환") {
+                    if let lockAction { model.press(lockAction) }
+                }
+                .disabled(!control.buttonEnabled || lockAction == nil)
+                ForEach(QuickControls.actions) { button in
+                    Button(button.title) { model.press(button) }
+                        .disabled(!control.buttonEnabled)
+                }
+                if control.state == .blocked { Text(control.hint).font(.footnote) }
+                if let last = model.results.first {
+                    Text("\(last.title): \(last.text)").font(.footnote).foregroundStyle(last.tone.color)
+                }
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("기어 \(gear?.letter ?? ClusterText.none)")
     }
 }
 
-/// VIN이 알려질 때 설정 시트를 자동으로 띄우고(`ScreenContinuity.vinKnownChanged`, 다시 구독해도 한 번), 설정 시트와 상세 시트를 `ScreenContinuity` 의 값으로 연다.
-private struct ClusterSheets: ViewModifier {
+/// 사용자가 연 설정·상세 시트를 배치와 선택한 탭에 관계없이 유지한다.
+private struct LiveSheets: ViewModifier {
     @ObservedObject var monitor: MonitorModel
     @ObservedObject var continuity: ScreenContinuity
 
     func body(content: Content) -> some View {
         content
-            .onReceive(monitor.$vinKnown) { continuity.vinKnownChanged($0, savedVin: monitor.savedVin) }
             .sheet(isPresented: $continuity.showsSettings) { ClusterSettingsSheet(monitor: monitor) }
             .sheet(isPresented: $continuity.showsDetail) { ClusterDetailSheet(monitor: monitor) }
     }
 }
 
 extension View {
-    func clusterSheets(monitor: MonitorModel, continuity: ScreenContinuity) -> some View {
-        modifier(ClusterSheets(monitor: monitor, continuity: continuity))
+    func liveSheets(monitor: MonitorModel, continuity: ScreenContinuity) -> some View {
+        modifier(LiveSheets(monitor: monitor, continuity: continuity))
     }
 }
 
-/// VIN 저장·지우기, 연결·끊기. VIN이 없으면 Live 탭이 처음 열 때 자동으로 띄운다.
+/// Live의 연결 설정에서 VIN을 저장하거나 지우고 연결을 시작하거나 끊는다.
 struct ClusterSettingsSheet: View {
     @ObservedObject var monitor: MonitorModel
     @State private var vinText = ""
