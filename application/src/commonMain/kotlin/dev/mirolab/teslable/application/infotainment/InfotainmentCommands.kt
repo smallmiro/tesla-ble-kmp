@@ -15,7 +15,6 @@ import com.tesla.generated.universalmessage.Domain
 import com.tesla.generated.universalmessage.RoutableMessage
 import dev.mirolab.teslable.InternalTeslableApi
 import dev.mirolab.teslable.application.dispatcher.QueryObservation
-import dev.mirolab.teslable.application.dispatcher.errorOrNull
 import dev.mirolab.teslable.application.dispatcher.valueOr
 import dev.mirolab.teslable.application.vehicle.SendWithRetry
 import dev.mirolab.teslable.model.CabinOverheatProtectionTemperature
@@ -28,6 +27,8 @@ import dev.mirolab.teslable.model.VehicleError
 import dev.mirolab.teslable.model.VehicleResult
 import dev.mirolab.teslable.model.toResult
 import dev.mirolab.teslable.port.AuthMethod
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.time.Duration
 
 /**
@@ -68,10 +69,11 @@ public class InfotainmentCommands(
      *
      * 결과에는 위치·목적지가 들어 있을 수 있다. `toString()`을 포함해 로그에 남기지 않는다(FR-112).
      */
+    @OptIn(InternalTeslableApi::class)
     public suspend fun getState(
         category: StateCategory,
         timeout: Duration = send.commandTimeout,
-    ): VehicleResult<VehicleData> = readState(category, timeout, null)
+    ): VehicleResult<VehicleData> = getStateObserved(category, timeout).result
 
     /** Runs one read-only DRIVE experiment over the current authenticated session. */
     @InternalTeslableApi
@@ -86,24 +88,42 @@ public class InfotainmentCommands(
     public suspend fun getStateObserved(
         category: StateCategory,
         timeout: Duration,
-    ): ObservedStateQuery {
-        val observation = QueryObservation()
-        val result = readState(category, timeout, observation)
-        val snapshot = observation.snapshot.takeIf { result.errorOrNull() is VehicleError.Timeout }
-        return ObservedStateQuery(result, snapshot?.observed == true, snapshot?.unverifiedMtuFaults ?: 0)
-    }
+    ): ObservedStateQuery = readState(category, timeout, QueryObservation())
 
+    /** Reads ordinary DRIVE telemetry, advertising RFC 1950 support on each authenticated attempt. */
+    @InternalTeslableApi
+    public suspend fun getDriveStateCompressed(
+        timeout: Duration,
+        inflate: (ByteArray, Int) -> ProbeInflation,
+    ): ObservedStateQuery = readState(StateCategory.DRIVE, timeout, QueryObservation(QueryObservation.Mode.COMPRESSED_DRIVE), inflate)
+
+    @OptIn(InternalTeslableApi::class)
     private suspend fun readState(
         category: StateCategory,
         timeout: Duration,
-        observation: QueryObservation?,
-    ): VehicleResult<VehicleData> {
-        val sent = send.query(Domain.DOMAIN_INFOTAINMENT, category.toAction().encode(), AuthMethod.GCM, timeout, observation)
-        return when (val result = interpret(sent)) {
-            is VehicleResult.Success -> VehicleResult.Success(result.value.vehicleData ?: VehicleData())
-            is VehicleResult.Failure -> result
-            is VehicleResult.Uncertain -> result
+        observation: QueryObservation,
+        inflate: ((ByteArray, Int) -> ProbeInflation)? = null,
+    ): ObservedStateQuery {
+        fun failed(error: VehicleError): ObservedStateQuery {
+            val snapshot = observation.snapshot.takeIf { error is VehicleError.Timeout }
+            return ObservedStateQuery(error.toResult(), snapshot?.observed == true, snapshot?.unverifiedMtuFaults ?: 0)
         }
+        val deadline = if (inflate != null) send.clock.markNow() + timeout else null
+        val payload = category.toAction().encode()
+        val remaining = deadline?.let { -it.elapsedNow() } ?: timeout
+        val reply =
+            send
+                .query(Domain.DOMAIN_INFOTAINMENT, payload, AuthMethod.GCM, remaining, observation)
+                .valueOr { return failed(it) }
+        if (deadline == null) return decodeStateReply(reply, null)
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        if (!deadline.hasPassedNow()) {
+            val decoded = decodeStateReply(reply, inflate)
+            context.ensureActive()
+            if (!deadline.hasPassedNow()) return decoded
+        }
+        return failed(VehicleError.Timeout(afterSend = true))
     }
 
     /** 공조 켜기(FR-060). Go `ClimateOn`. */

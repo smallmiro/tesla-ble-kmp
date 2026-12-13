@@ -301,11 +301,11 @@
 <table>
 <thead><tr><th>項目</th><th>値</th></tr></thead>
 <tbody>
-<tr><td>認証</td><td>インフォテインメントのセッション上の AES-GCM、<code>flags</code> = 2 (<code>FLAG_ENCRYPT_RESPONSE</code>)。登録済みのキーが必要です</td></tr>
+<tr><td>認証</td><td>インフォテインメントのセッションで AES-GCM を使用します。既定の要求フラグは <code>0x02</code> で、圧縮を有効にした DRIVE 取得では <code>0x12</code> を使用します。登録済みのキーが必要です</td></tr>
 <tr><td>ドメイン</td><td><code>DOMAIN_INFOTAINMENT</code>。応答は <code>request_uuid</code> で対応付けます</td></tr>
 <tr><td>リクエストのペイロード</td><td><code>CarServer.Action{vehicleAction{getVehicleData{selector}}}</code>、セレクターはちょうど 1 つ (A8.1)。<code>CHARGE</code> は 16 進で <code>12040a021200</code></td></tr>
 <tr><td>リクエスト</td><td>1 回のリクエストにつき 1 カテゴリ。複数を一度に要求する方法はありません</td></tr>
-<tr><td>終了のタイミング</td><td>最初の応答</td></tr>
+<tr><td>終了のタイミング</td><td>最初の利用可能な応答を受け取った時点です。DRIVE 圧縮が有効な場合、その要求の GCM 認証とリプレイ防止の検査を通過する必要があります。</td></tr>
 <tr><td>応答</td><td><code>CarServer.Response.vehicleData</code> を、Wire が生成した型 <code>com.tesla.generated.carserver.vehicle.VehicleData</code> としてそのまま返します</td></tr>
 <tr><td>タイムアウト</td><td><code>timeout</code> がなければ既定のコマンドタイムアウト (5 秒)</td></tr>
 <tr><td>リトライ</td><td><a href="16-lib-errors.html#sec-retry">16. エラー処理</a>: 車両が返した一時的なエラーはタイムアウトの範囲内で、新しいカウンター、ノンス、有効期限を使って再試行し、一時的な書き込みエラーは同じバイト列をもう一度書き込み、<code>Uncertain</code> は再送しません。コマンドと違い、読み取りは書き込みが失敗した後もこのリトライを続けます。2 回実行しても何も変わらないためです</td></tr>
@@ -314,10 +314,21 @@
 </table>
 
 <p>タイムアウト診断付きでカテゴリを取得するには、<code>val report = StateQueries.read(vehicle, StateCategory.DRIVE, StateQueryOptions.create())</code> を使います。設定済みのコマンドタイムアウトが適用され、<code>getState</code> と同じ規則で再試行します。通常の車両データやエラーは <code>report.result</code> から取得します。<code>report.timeoutObservation</code> に値があるのはタイムアウト時だけです。この値は、この呼び出しの各試行に対応する応答をまとめたもので、再試行の待機中に期限に達した場合は、それ以前の試行で受けた応答も含みます。<a href="16-lib-errors.html#sec-query-observation">状態取得のタイムアウト時の応答観測</a>を参照してください。</p>
+<h3 id="sec-drive-compression">走行データ取得時の DRIVE 応答圧縮</h3>
+<p>自動設定を使うには、インフォテインメントのセッションを開始し、接続中の車両に対して自動判定を呼び出します。SDK は同じ接続で、圧縮を要求しない基準取得と、圧縮を要求する DRIVE 取得を順に行います。それぞれに指定した制限時間が適用され、省略時は設定済みのコマンド制限時間が適用されます。基準取得がタイムアウトしても、2 回目の要求を送信します。</p>
+<pre><code class="language-swift"><span class="k">let</span> mode = <span class="k">try</span> <span class="k">await</span> <span class="t">StateQueries</span>.shared.<span class="f">detectDriveCompression</span>(vehicle: vehicle, timeout: <span class="n">nil</span>)
+<span class="k">let</span> result = <span class="k">try</span> <span class="k">await</span> vehicle.<span class="f">getState</span>(category: .drive, timeout: <span class="n">nil</span>)</code></pre>
+<p>2 回目の要求に対する検証済み DRIVE 応答が圧縮されていれば <code>ENABLED</code>、非圧縮なら <code>DISABLED</code> を選択します。SDK は判定結果をその接続に適用して保存します。判定できない場合 (<code>INCONCLUSIVE</code>) は現在の設定を維持し、再試行できます。接続中でもインフォテインメントのセッションがない場合は、送信前に <code>NO_SESSION</code> を返します。接続が終了している場合や車両の実装が自動判定に対応していない場合は <code>UNAVAILABLE</code> を返します。判定中に手動で設定を変更すると、手動設定が優先されます (<code>SUPERSEDED</code>)。キャンセルは呼び出し元に伝播します。同じ接続で再び自動を選択した場合は、保存した判定結果を再利用できます。</p>
+<p>SDK は車両に接続するたびに圧縮が無効の状態で開始します。接続時にアプリが保存した設定を適用してください。現在の車両の実装が設定を受け付けると、設定メソッドは <code>true</code> を返します。次の通常の DRIVE 取得とそのすべての再試行にこの設定が適用されます。他のカテゴリや制御コマンドは通常どおり動作します。</p>
+<pre><code class="language-swift"><span class="k">let</span> applied = <span class="t">StateQueries</span>.shared.<span class="f">setDriveCompression</span>(vehicle: vehicle, enabled: enabled)
+<span class="k">let</span> result = <span class="k">try</span> <span class="k">await</span> vehicle.<span class="f">getState</span>(category: .drive, timeout: <span class="n">nil</span>)</code></pre>
+<p>同じ接続で 1 回の取得だけ圧縮設定を指定するには、Swift では <code>StateQueryOptions.companion.create(timeout: nil).withDriveCompression(enabled: enabled)</code> を渡します。Kotlin では <code>StateQueryOptions.create().withDriveCompression(enabled)</code> を使います。<code>StateQueries.read</code> を呼び出し、通常の車両データとして <code>report.result</code> を読み取ってください。<a href="16-lib-errors.html#sec-query-observation">状態取得のエラー</a></p>
+<p>このオプションを有効にすると、圧縮応答と非圧縮応答の両方について GCM 認証とリプレイ防止の検査を行います。受信フラグの <code>0x08</code> ビットが圧縮を示します。SDK は入力が最大 1,024 バイト、出力が最大 16,384 バイトの完全な単一の zlib ストリームを処理し、元の <code>CarServer.Response.vehicleData</code> のフィールドを読み取ります。</p>
+<p>BLE ハンドシェイクからは、インストール済みのファームウェアのバージョンや圧縮への対応状況は分かりません。対応する最小バージョンも未確認です。ファームウェア <code>2026.38.3.2</code> の車両 1 台でルート設定中に行った iOS の試験では、圧縮を要求した 30 回すべてで圧縮応答 (239～251 バイト) を、基準となる 30 回すべてで非圧縮応答 (325～336 バイト) を受信しました。受信中断時の効果はまだ測定できていません。<a href="https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664063579">実測結果</a> · <a href="https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664078578">ファームウェア</a></p>
 <h3 id="sec-drive-probe">読み取り専用の DRIVE 圧縮試験 (実験用ビルド)</h3>
 <p>Infotainment セッションを確立してから、圧縮の無効と有効を交互に切り替えて <code>StateQueries.probeDrive(vehicle, requestCompression, timeout)</code> を呼び出します。Swift では <code>try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)</code> を呼び出します。各呼び出しでフラグ <code>0x02</code> または <code>0x12</code> を使って DRIVE 取得を 1 件認可し、設定済みのタイムアウトまたは呼び出し時に指定したタイムアウトを適用します。外部の車両実装では送信前に <code>unavailable</code> を返します。呼び出し元のキャンセルは伝播します。</p>
 <p><code>DriveProbeReport</code> はスカラー値のメタデータを保持します。GCM 認証とリプレイ検査を通過した応答のフラグは <code>replyFlags</code>、ペイロードのサイズは <code>payloadBytes</code> で確認できます。<code>decodedBytes</code> は非圧縮ペイロードまたは展開を完了したペイロードのバイト数です。サイズやフラグが不明の場合は <code>-1</code> です。結果が <code>drive</code> なら、<code>wrapper</code> の候補である <code>car-server-response</code> と <code>vehicle-data</code> のうち一方だけで DRIVE フィールドを識別できたことを示します。ほかのラッパー値は <code>both</code>、<code>unknown</code>、<code>unavailable</code> です。</p>
-<p>ほかの結果は <code>ambiguous</code>、<code>unknown-wrapper</code>、<code>invalid-zlib</code>、<code>size-limit</code>、<code>unexpected-compression</code>、<code>authenticated-mtu-fault</code>、<code>authenticated-fault</code>、<code>timeout-before-send</code>、<code>timeout-no-response</code>、<code>timeout-observed</code>、<code>timeout-unverified-mtu</code>、<code>unavailable</code>、<code>error</code> です。<code>timeout-before-send</code> は、最初の BLE 書き込みを開始する前に期限に達したことを示します。書き込み後のタイムアウトとは区別して集計してください。書き込みの確認を待っている間に要求に対応する応答が届く場合があります。その間にタイムアウトすると、応答を観測したことは記録されますが、フラグとサイズは不明です。圧縮を明示的に有効にした場合に限り、チェックサムが有効な単一の RFC 1950 ストリームを扱います。この試験での上限は入力 1,024 バイト、出力 16,384 バイトです。すべての試験レポートで、<code>unverifiedMtuFaults</code> は、要求に対応した応答のうち、GCM 検証に失敗し fault 25 を報告した件数です。暗号プロバイダーで失敗の原因を特定できなかった場合も含みます。ファームウェアの対応状況と圧縮応答のラッパーは実車での比較で確認します。通常の状態取得と制御コマンドには従来のフラグを使います。</p>
+<p>ほかの結果は <code>ambiguous</code>、<code>unknown-wrapper</code>、<code>invalid-zlib</code>、<code>size-limit</code>、<code>unexpected-compression</code>、<code>authenticated-mtu-fault</code>、<code>authenticated-fault</code>、<code>timeout-before-send</code>、<code>timeout-no-response</code>、<code>timeout-observed</code>、<code>timeout-unverified-mtu</code>、<code>unavailable</code>、<code>error</code> です。<code>timeout-before-send</code> は、最初の BLE 書き込みを開始する前に期限に達したことを示します。書き込み後のタイムアウトとは区別して集計してください。書き込みの確認を待っている間に要求に対応する応答が届く場合があります。その間にタイムアウトすると、応答を観測したことは記録されますが、フラグとサイズは不明です。圧縮を明示的に有効にした場合に限り、チェックサムが有効な単一の RFC 1950 ストリームを扱います。上限は入力 1,024 バイト、出力 16,384 バイトです。すべての試験レポートで、<code>unverifiedMtuFaults</code> は、要求に対応した応答のうち、GCM 検証に失敗し fault 25 を報告した件数です。暗号プロバイダーで失敗の原因を特定できなかった場合も含みます。</p>
 
 
 <h3 id="sec-a-categories">A8.1 カテゴリ</h3>
@@ -409,7 +420,7 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 <h3 id="sec-a-reading">A8.3 応答の読み方</h3>
 <ul>
 <li><strong>ないことは 0 ではありません。</strong>12 個の応答メッセージに直接ある、すべてのスカラーフィールドとメッセージフィールドは null を許容します。車両が送らなかったフィールドは <code>null</code> で、<code>speed = 0</code> は 0 のままです。<code>null</code> を 0 に置き換えないでください。繰り返しフィールド (<code>charge_schedules</code>、<code>precondition_schedules</code>) は、ない場合は空のリストです。<code>ChargeSchedule</code> などの入れ子のメッセージの中のフィールドは通常の proto3 の値なので、ない場合は 0、空、または false として読まれます。</li>
-<li><strong>使うすべてのフィールドを確認してください。</strong><code>vehicleData</code> がない応答は、空の <code>vehicleData</code> と同じ <code>Success(VehicleData())</code> になり、両者は区別できません。Go はこの場合 <code>(nil, nil)</code> を返しますが、ライブラリは、アプリがどのみちフィールドごとに確認するため、null でない結果を保ちます。<code>Ping</code> など別の種類の応答も、同じ空の結果になります。</li>
+<li><strong>使うすべてのフィールドを確認してください。</strong>既定の経路では、<code>vehicleData</code> フィールドを含まない応答（<code>Ping</code> の応答を含む）は <code>Success(VehicleData())</code> になります。DRIVE 圧縮が有効な場合、このフィールドが欠けていると、圧縮応答でも非圧縮応答でも <code>BadResponse</code> と <code>INVALID_RESPONSE</code> を返します。<code>vehicleData</code> フィールドが存在して内容が空の場合は、どちらのモードでも成功です。</li>
 <li><strong>応答は <code>category</code> と照合されません</strong> (Go と同じ)。要求したカテゴリのフィールドを読んでください。別のフィールドが届いた場合は、そのまま渡されます。</li>
 <li><strong><code>Success</code> は新しい測定値の証拠ではありません。</strong><code>timestamp</code> を前回の応答と比較してください。動いていなければ、値を最新のものとして表示しないでください。<code>null</code> の場合は判断できません。<code>timestamp</code> は Wire の <code>Instant</code> で、<code>getEpochSecond()</code> は共通の Kotlin と Swift のどちらでも使えます。</li>
 <li>速度、出力、オドメーターは <code>DRIVE</code> にしかなく、この応答は車両のサイズ上限を超えることがあります (<a href="16-lib-errors.html#sec-size-limit">16. エラー処理</a>)。リアルタイムの速度は保証されず、ほかの取得元もありません。</li>

@@ -901,9 +901,9 @@ public class Dispatcher
             ): RoutableMessage? {
                 val reportedMtu =
                     original.signedMessageStatus?.signed_message_fault == MessageFault_E.MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED
-                val failed = tagMismatch || (handler.driveProbe && auth == ReplyAuth.GCM_FAILED)
+                val failed = tagMismatch || (handler.queryMode == QueryObservation.Mode.DRIVE_PROBE && auth == ReplyAuth.GCM_FAILED)
                 if (reportedMtu && failed) handler.recordQueryReply(unverifiedMtuFault = true)
-                return if (handler.driveProbe && auth != ReplyAuth.GCM_OK) null else deliverable
+                return if (handler.queryMode.requiresAuthenticatedReply(original.flags) && auth != ReplyAuth.GCM_OK) null else deliverable
             }
         }
 
