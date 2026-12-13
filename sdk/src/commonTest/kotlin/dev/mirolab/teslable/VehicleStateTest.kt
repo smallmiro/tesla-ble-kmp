@@ -63,6 +63,89 @@ class VehicleStateTest {
 
     private fun compressedSpeedOne() = FakeVehicle.ScriptedReply(speedOneZlib.decodeHex().toByteArray(), flags = 8)
 
+    @Test
+    fun syntheticDriveRepliesMatchTheObservedSizeProfiles() {
+        with(DriveReplyFixtures) {
+            assertEquals(231, parked.encodeByteString().size)
+            assertEquals(259, driving.encodeByteString().size)
+            assertEquals(319, navigating.encodeByteString().size)
+            assertEquals(25, navigating.active_route_destination?.encodeToByteArray()?.size)
+            assertEquals(322, VehicleData(drive_state = navigating).encodeByteString().size)
+            assertEquals(375, navigatingWithLocation.encodeByteString().size)
+            assertEquals(378, Response(vehicleData = navigatingWithLocation).encodeByteString().size)
+            assertEquals(51, navigatingWithLocation.location_state?.encodeByteString()?.size)
+
+            val shortReply = Response(vehicleData = VehicleData(drive_state = navigating))
+            val longerDestination = navigating.copy(active_route_destination = "Sample Station — Café! — North Observatory Annex")
+            val longReply = Response(vehicleData = VehicleData(drive_state = longerDestination))
+            assertTrue(shortReply.encodeByteString().size < 350)
+            assertTrue(longReply.encodeByteString().size > 350)
+        }
+    }
+
+    @Test
+    fun observedSizeProfilesDecodeWithBothReplyFormatsOnOneInfotainmentSession() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            val options = StateQueryOptions.create(1.seconds)
+            assertTrue(StateQueries.setDriveCompression(vehicle, enabled = true))
+
+            for ((data, zlibHex) in DriveReplyFixtures.zlibReplies) {
+                val response = Response(vehicleData = data)
+                val plain = listOf(FakeVehicle.infotainmentPayload(response))
+                val zlib = zlibHex.decodeHex().toByteArray()
+                val compressed = listOf(FakeVehicle.ScriptedReply(zlib, flags = 0x08))
+                val expected = VehicleResult.Success(data)
+                r.fake.script(infotainment, plain, compressed, plain, compressed)
+
+                val original = StateQueries.read(vehicle, StateCategory.DRIVE, options.withDriveCompression(false))
+                val inflated = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+                val fallback = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+                for (report in listOf(original, inflated, fallback)) {
+                    assertEquals(expected, report.result)
+                    assertNull(report.compressionFailure)
+                    assertNull(report.timeoutObservation)
+                }
+                assertEquals(expected, vehicle.getState(StateCategory.DRIVE))
+                val requests = r.fake.received.takeLast(4)
+                assertEquals(listOf(0x02, 0x12, 0x12, 0x12), requests.map { it.flags })
+                assertTrue(zlib.size < response.encodeByteString().size)
+            }
+            assertEquals(DriveReplyFixtures.zlibReplies.size * 4, r.fake.authenticatedPayloads(infotainment).size)
+            assertEquals(1, r.fake.sessionInfoRequests)
+        }
+
+    @Test
+    fun compressedDriveReadDistinguishesCorruptRepliesFromMissingRepliesAndRecovers() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            assertTrue(StateQueries.setDriveCompression(vehicle, enabled = true))
+            val options = StateQueryOptions.create(1.seconds)
+            val (data, zlibHex) = DriveReplyFixtures.zlibReplies.last()
+            val complete = FakeVehicle.ScriptedReply(zlibHex.decodeHex().toByteArray(), flags = 0x08)
+            val missingChecksum = FakeVehicle.ScriptedReply(zlibHex.dropLast(2).decodeHex().toByteArray(), flags = 0x08)
+            // RFC 1950 stream with a lone continuation byte (0x80) that cannot be a complete protobuf field key.
+            val malformedResponse = FakeVehicle.ScriptedReply("789c6b000000810081".decodeHex().toByteArray(), flags = 0x08)
+            r.fake.script(infotainment, listOf(missingChecksum), listOf(malformedResponse), emptyList(), listOf(complete))
+
+            for (failure in listOf(StateQueryCompressionFailure.INVALID_ZLIB, StateQueryCompressionFailure.INVALID_RESPONSE)) {
+                val report = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+                assertIs<VehicleError.BadResponse>(assertIs<VehicleResult.Uncertain>(report.result).error)
+                assertEquals(failure, report.compressionFailure)
+                assertNull(report.timeoutObservation)
+            }
+            val unanswered = StateQueries.read(vehicle, StateCategory.DRIVE, options)
+            assertEquals(VehicleResult.Uncertain(VehicleError.Timeout(afterSend = true)), unanswered.result)
+            assertEquals(StateQueryTimeoutObservation.NoResponseObserved, unanswered.timeoutObservation)
+            assertNull(unanswered.compressionFailure)
+            assertEquals(VehicleResult.Success(data), vehicle.getState(StateCategory.DRIVE))
+            assertEquals(4, r.fake.authenticatedPayloads(infotainment).size)
+        }
+
     private class Rig(
         val fake: FakeVehicle,
         val keys: FakeVehicleKeyStore,

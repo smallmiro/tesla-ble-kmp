@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -67,6 +68,33 @@ class BleTransportTest {
             runCurrent()
             val messages = t.incoming.take(2).toList()
             assertEquals(listOf("090807", "06"), messages.map { it.hex() })
+        }
+
+    @Test
+    fun reassemblesA428ByteReplyAfterAnInterruptedFrame() =
+        runTest {
+            val link = FakeGattLink()
+            val transport = transport(link)
+            // Keep transport inputs opaque, with the largest message size observed in #190.
+            val message = ByteArray(428) { it.toByte() }
+            val partial = Framer.frame(message, blockLength = 20).first()
+            val received = mutableListOf<ByteArray>()
+            backgroundScope.launch { transport.incoming.toList(received) }
+            link.notify(partial)
+            runCurrent()
+            assertTrue(received.isEmpty())
+            advanceTimeBy(1.seconds + 1.milliseconds)
+
+            for (blockLength in listOf(20, 244)) {
+                val chunks = Framer.frame(message, blockLength)
+                val first = chunks.first()
+                link.notify(first.copyOf(1))
+                link.notify(first.copyOfRange(1, first.size))
+                chunks.drop(1).forEach(link::notify)
+                runCurrent()
+            }
+            assertEquals(2, received.size)
+            for (reply in received) assertContentEquals(message, reply)
         }
 
     @Test
