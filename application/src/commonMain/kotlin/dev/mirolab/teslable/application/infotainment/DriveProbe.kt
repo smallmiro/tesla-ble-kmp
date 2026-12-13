@@ -8,7 +8,6 @@ import com.tesla.generated.carserver.vehicle.DriveState
 import com.tesla.generated.carserver.vehicle.VehicleData
 import com.tesla.generated.universalmessage.Destination
 import com.tesla.generated.universalmessage.Domain
-import com.tesla.generated.universalmessage.Flags
 import com.tesla.generated.universalmessage.MessageFault_E
 import com.tesla.generated.universalmessage.RoutableMessage
 import dev.mirolab.teslable.InternalTeslableApi
@@ -16,7 +15,6 @@ import dev.mirolab.teslable.application.dispatcher.Dispatcher
 import dev.mirolab.teslable.application.dispatcher.QueryObservation
 import dev.mirolab.teslable.application.dispatcher.valueOr
 import dev.mirolab.teslable.application.dispatcher.withAttemptTimeout
-import dev.mirolab.teslable.application.vehicle.SendWithRetry
 import dev.mirolab.teslable.model.StateCategory
 import dev.mirolab.teslable.model.VehicleError
 import dev.mirolab.teslable.model.VehicleResult
@@ -25,7 +23,6 @@ import dev.mirolab.teslable.port.AuthMethod
 import dev.mirolab.teslable.protocol.ResponseClassifier
 import dev.mirolab.teslable.protocol.decodeOrNull
 import dev.mirolab.teslable.protocol.unknownVarint
-import dev.mirolab.teslable.transport.Framer
 import okio.ByteString
 import kotlin.time.Duration
 
@@ -54,12 +51,11 @@ internal suspend fun runDriveProbe(
     inflate: (ByteArray, Int) -> ProbeInflation,
 ): DriveProbeEvidence {
     val observation = QueryObservation(driveProbe = true)
-    val support = if (requestCompression) 1 shl Flags.FLAG_SUPPORTS_COMPRESSION_ZLIB.value else 0
     val request =
         RoutableMessage(
             to_destination = Destination(domain = Domain.DOMAIN_INFOTAINMENT),
             protobuf_message_as_bytes = StateCategory.DRIVE.toAction().encodeByteString(),
-            flags = SendWithRetry.DEFAULT_FLAGS or support,
+            flags = stateQueryFlags(requestCompression),
         )
     val result =
         withAttemptTimeout(timeout) { afterSend ->
@@ -100,20 +96,7 @@ internal fun inspectDriveReply(
     fun stopped(outcome: String) =
         DriveProbeEvidence(outcome, replyFlags = flags, payloadBytes = size, unverifiedMtuFaults = unverifiedMtuFaults)
     probeFault(reply)?.let { return stopped(it) }
-    if (size > Framer.MAX_MESSAGE_SIZE) return stopped("size-limit")
-    val compressed = (flags and (1 shl Flags.FLAG_COMPRESSED_ZLIB.value)) != 0
-    if (compressed && !requestCompression) return stopped("unexpected-compression")
-    val input = payload.toByteArray()
-    val bytes =
-        if (compressed) {
-            when (val inflated = inflate(input, MAX_PROBE_OUTPUT)) {
-                ProbeInflation.Invalid -> return stopped("invalid-zlib")
-                ProbeInflation.TooLarge -> return stopped("size-limit")
-                is ProbeInflation.Complete -> inflated.bytes
-            }
-        } else {
-            input
-        }
+    val bytes = reply.statePayload(if (requestCompression) inflate else null) { return stopped(it.code) }
     return classifyDrive(bytes, flags, size, unverifiedMtuFaults)
 }
 
@@ -160,10 +143,7 @@ private fun classifyDrive(
 private fun DriveState?.hasDriveSignal(): Boolean =
     this != null && (speed != null || speed_float != null || power != null || odometer_in_hundredths_of_a_mile != null)
 
-/** Probe allocation cap, independent of BLE frame limits and firmware-specific observed sizes. */
-internal const val MAX_PROBE_OUTPUT = 16 * 1024
-
-/** Result of the platform's bounded, single-stream RFC 1950 decoder for experimental measurements. */
+/** Result of the platform's bounded, single-stream RFC 1950 decoder. */
 @InternalTeslableApi
 public sealed interface ProbeInflation {
     /** Invalid or incomplete compressed input. */
