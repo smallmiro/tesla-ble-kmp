@@ -50,7 +50,7 @@ internal suspend fun runDriveProbe(
     timeout: Duration,
     inflate: (ByteArray, Int) -> ProbeInflation,
 ): DriveProbeEvidence {
-    val observation = QueryObservation(driveProbe = true)
+    val observation = QueryObservation(QueryObservation.Mode.DRIVE_PROBE)
     val request =
         RoutableMessage(
             to_destination = Destination(domain = Domain.DOMAIN_INFOTAINMENT),

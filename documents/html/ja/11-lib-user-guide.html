@@ -1332,6 +1332,26 @@ sdk/build/bin/iosSimulatorArm64/debugFramework/Teslable.framework</code></pre></
 <pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">Timeouts</span>.<span class="f">millisecondsOf</span>(timeout = <span class="n">10</span>.seconds)</code></pre>
 <h4>戻り値</h4><p><code>Long</code></p><p>ミリ秒の Long。null 入力は -1。例: 10秒 → 10000。</p>
 <p><a href="#ch17">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
+<article class="api-entry" id="api-StateQueries-setDriveCompression"><h3><code>StateQueries.setDriveCompression()</code></h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">fun</span> <span class="f">setDriveCompression</span>( vehicle: <span class="t">Vehicle</span>, enabled: <span class="t">Boolean</span>): <span class="t">Boolean</span></code></pre>
+<div class="table-wrap"><table><thead><tr><th>パラメーター</th><th>型 / 初期値</th><th>意味・単位・指定可能な値</th></tr></thead><tbody>
+<tr><td><code>vehicle</code></td><td><code>Vehicle</code><br>必須</td><td>状態を取得する接続済みの車両。</td></tr>
+<tr><td><code>enabled</code></td><td><code>Boolean</code><br>必須</td><td>true で有効、false で無効。</td></tr>
+</tbody></table></div>
+<h4>呼び出し例</h4>
+<pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">setDriveCompression</span>(vehicle = vehicle, enabled = <span class="n">true</span>)</code></pre>
+<h4>戻り値</h4><p><code>Boolean</code></p><p>SDK の車両が設定を受け付けると true、外部実装では false。接続ごとにアプリの設定を適用します。</p>
+<p><a href="#ch14">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
+<article class="api-entry" id="api-StateQueries-detectDriveCompression"><h3><code>StateQueries.detectDriveCompression()</code></h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">suspend</span> <span class="k">fun</span> <span class="f">detectDriveCompression</span>( vehicle: <span class="t">Vehicle</span>, timeout: <span class="t">Duration</span>?): <span class="t">DriveCompressionDetection</span></code></pre>
+<div class="table-wrap"><table><thead><tr><th>パラメーター</th><th>型 / 初期値</th><th>意味・単位・指定可能な値</th></tr></thead><tbody>
+<tr><td><code>vehicle</code></td><td><code>Vehicle</code><br>必須</td><td>状態を取得する接続済みの車両。</td></tr>
+<tr><td><code>timeout</code></td><td><code>Duration?</code><br>必須</td><td>2 回の取得それぞれの制限時間。null の場合は設定されたコマンドタイムアウトを使います。</td></tr>
+</tbody></table></div>
+<h4>呼び出し例</h4>
+<pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">detectDriveCompression</span>(vehicle = vehicle, timeout = <span class="n">10</span>.seconds)</code></pre>
+<h4>戻り値</h4><p><code>DriveCompressionDetection</code></p><p>同じ接続で圧縮なし・ありの DRIVE 応答を比較して設定を適用します。判定保留、利用不可、手動設定の優先も区別します。</p>
+<p><a href="#ch14">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
 <article class="api-entry" id="api-StateQueries-read"><h3><code>StateQueries.read()</code></h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">suspend</span> <span class="k">fun</span> <span class="f">read</span>( vehicle: <span class="t">Vehicle</span>, category: <span class="t">StateCategory</span>, options: <span class="t">StateQueryOptions</span>): <span class="t">StateQueryReport</span></code></pre>
 <div class="table-wrap"><table><thead><tr><th>パラメーター</th><th>型 / 初期値</th><th>意味・単位・指定可能な値</th></tr></thead><tbody>
@@ -1341,7 +1361,7 @@ sdk/build/bin/iosSimulatorArm64/debugFramework/Teslable.framework</code></pre></
 </tbody></table></div>
 <h4>呼び出し例</h4>
 <pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">read</span>(vehicle = vehicle, category = <span class="t">StateCategory</span>.<span class="t">CHARGE</span>, options = <span class="t">StateQueryOptions</span>.<span class="f">create</span>())</code></pre>
-<h4>戻り値</h4><p><code>StateQueryReport</code></p><p>通常の取得結果と、タイムアウト時はその呼び出しの応答観測を返します。</p>
+<h4>戻り値</h4><p><code>StateQueryReport</code></p><p>通常の結果と任意の compressionFailure、タイムアウト時はその呼び出しの timeoutObservation を返します。</p>
 <p><a href="#ch14">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
 <article class="api-entry" id="api-StateQueries-probeDrive"><h3><code>StateQueries.probeDrive()</code></h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">suspend</span> <span class="k">fun</span> <span class="f">probeDrive</span>( vehicle: <span class="t">Vehicle</span>, requestCompression: <span class="t">Boolean</span>, timeout: <span class="t">Duration</span>?): <span class="t">DriveProbeReport</span></code></pre>
@@ -1353,6 +1373,15 @@ sdk/build/bin/iosSimulatorArm64/debugFramework/Teslable.framework</code></pre></
 <h4>呼び出し例</h4>
 <pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueries</span>.<span class="f">probeDrive</span>(vehicle = vehicle, requestCompression = <span class="n">true</span>, timeout = <span class="n">10</span>.seconds)</code></pre>
 <h4>戻り値</h4><p><code>DriveProbeReport</code></p><p>DRIVE 比較の結果、検証済み応答のフラグとサイズ、ラッパーの判定、未検証の fault 観測件数を返します。</p>
+<p><a href="#ch14">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
+<article class="api-entry" id="api-StateQueryOptions-withDriveCompression"><h3><code>StateQueryOptions.withDriveCompression()</code></h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">fun</span> <span class="f">withDriveCompression</span>(enabled: <span class="t">Boolean</span>): <span class="t">StateQueryOptions</span></code></pre>
+<div class="table-wrap"><table><thead><tr><th>パラメーター</th><th>型 / 初期値</th><th>意味・単位・指定可能な値</th></tr></thead><tbody>
+<tr><td><code>enabled</code></td><td><code>Boolean</code><br>必須</td><td>true で有効、false で無効。</td></tr>
+</tbody></table></div>
+<h4>呼び出し例</h4>
+<pre><code class="language-kotlin"><span class="k">val</span> result = <span class="t">StateQueryOptions</span>.<span class="f">create</span>().<span class="f">withDriveCompression</span>(enabled = <span class="n">true</span>)</code></pre>
+<h4>戻り値</h4><p><code>StateQueryOptions</code></p><p>制限時間を保持し、1 回の DRIVE 取得だけ圧縮の設定を上書きする新しいオプションを返します。</p>
 <p><a href="#ch14">機能の説明と呼び出し手順</a> · <a href="#models">戻り値のフィールドとエラー処理</a></p></article>
 <article class="api-entry" id="api-StateQueryOptions-create"><h3><code>StateQueryOptions.create()</code></h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">fun</span> <span class="f">create</span>(timeout: <span class="t">Duration</span>? = <span class="n">null</span>): <span class="t">StateQueryOptions</span></code></pre>
@@ -1772,6 +1801,8 @@ value: <span class="t">String</span></code></pre>
 <span class="k">public</span> <span class="k">val</span> events: <span class="t">Flow</span>&lt;<span class="t">VehicleEvent</span>&gt;</code></pre>
 <h3 id="model-StateQueryReport">StateQueryReport</h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">class</span> <span class="t">StateQueryOptions</span>
+<span class="k">public</span> <span class="k">enum</span> <span class="k">class</span> <span class="t">StateQueryCompressionFailure</span>
+    <span class="t">UNSUPPORTED_VEHICLE</span>, <span class="t">UNEXPECTED_COMPRESSION</span>, <span class="t">INVALID_ZLIB</span>, <span class="t">SIZE_LIMIT</span>, <span class="t">INVALID_RESPONSE</span>
 <span class="k">public</span> <span class="k">enum</span> <span class="k">class</span> <span class="t">StateQueryReportedFault</span>
     <span class="t">RESPONSE_MTU_EXCEEDED</span>
 <span class="k">public</span> <span class="k">sealed</span> <span class="k">interface</span> <span class="t">StateQueryTimeoutObservation</span>
@@ -1786,6 +1817,7 @@ timeout: <span class="t">Duration</span>?
 reportedFault: <span class="t">StateQueryReportedFault</span>
 count: <span class="t">Int</span>
 result: <span class="t">VehicleResult</span>&lt;<span class="t">VehicleData</span>&gt;
+compressionFailure: <span class="t">StateQueryCompressionFailure</span>?
 timeoutObservation: <span class="t">StateQueryTimeoutObservation</span>?</code></pre>
 <h3 id="model-DriveProbeReport">DriveProbeReport</h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">class</span> <span class="t">DriveProbeReport</span>
@@ -1797,6 +1829,9 @@ replyFlags: <span class="t">Int</span>
 payloadBytes: <span class="t">Int</span>
 decodedBytes: <span class="t">Int</span>
 unverifiedMtuFaults: <span class="t">Int</span></code></pre>
+<h3 id="model-DriveCompressionDetection">DriveCompressionDetection</h3>
+<pre><code class="language-kotlin"><span class="k">public</span> <span class="k">enum</span> <span class="k">class</span> <span class="t">DriveCompressionDetection</span>
+    <span class="t">ENABLED</span>, <span class="t">DISABLED</span>, <span class="t">INCONCLUSIVE</span>, <span class="t">UNAVAILABLE</span>, <span class="t">NO_SESSION</span>, <span class="t">SUPERSEDED</span></code></pre>
 <h3 id="model-VehicleKeyStore">VehicleKeyStore</h3>
 <pre><code class="language-kotlin"><span class="k">public</span> <span class="k">enum</span> <span class="k">class</span> <span class="t">KeyProtection</span>(
     <span class="k">public</span> <span class="k">val</span> isHardware: <span class="t">Boolean</span>,
@@ -2757,7 +2792,7 @@ message PreconditionSchedule {
 <tr><td>ブロードキャストイベント <code>vehicle.events</code> (<code>VehicleEvent</code>) と <code>VehicleStatus.gear</code></td><td>#91 (M5 より前)</td><td><span class="badge ok">完了</span> ブロードキャスト自体は実車で確認済み。<code>events</code> API は FakeVehicle のテストで確認 (実車での確認はこれから)</td><td><a href="#ch14-sec-b-library">14</a>, <a href="#ch12-sec-events">12</a></td></tr>
 <tr><td>ロックされた iPhone のためのキーアクセシビリティ: <code>KeyAccessibility</code>、<code>VehicleKey.accessibility</code>、<code>KeyStoreError.Locked</code>。先に読み込んだキーを電話のロックが妨げると、<code>startSession()</code> も再試行せずに <code>Locked</code> を返し、保存済みのセッションは残る(#96)</td><td>#91 (M5 より前)</td><td><span class="badge ok">完了</span> 単体テストとフェイクで確認。キーチェーンの往復、ロック中の iPhone で Secure Enclave が返すエラー、ロック中の iPhone での使用は後で実機で確認</td><td><a href="#ch13-sec-accessibility">13</a>, <a href="#ch16">16</a>, <a href="#ch17-sec-keys">17</a></td></tr>
 <tr><td>インフォテインメントの状態クエリ <code>getState(category)</code>、12 カテゴリ</td><td>M5 (残りより先)</td><td><span class="badge ok">完了</span> FakeVehicle のテストと、実車 1 台で 12 カテゴリ中 11 カテゴリの応答を iOS から観測。残る確認項目は #118 で追跡</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-getstate">16</a></td></tr>
-<tr><td>読み取り専用の DRIVE 圧縮試験 (#177)</td><td>#177</td><td>実験用ビルドで利用できます。圧縮を無効にした取得と有効にした取得を交互に行い、認証済み応答の形式とサイズを測定します。実車での比較結果はまだありません。</td><td><a href="#ch14-sec-drive-probe">14</a></td></tr>
+<tr><td>DRIVE 応答圧縮の選択 (FR-107)</td><td>#177</td><td>iOS プレリリース <code>1.1.0-beta.2</code> と Android のソースで利用できます。通常の DRIVE データ取得に自動判定または手動設定を適用できます。iOS の試験ではファームウェア 2026.38.3.2 で圧縮応答を確認しました。受信中断時間の短縮効果は今後の実車検証で確認します。</td><td><a href="#ch14-sec-drive-compression">14</a></td></tr>
 <tr><td>状態取得のタイムアウト時の応答観測 (FR-106)</td><td>#177</td><td><span class="badge ok">ソースで利用可能</span> Android と iOS で利用できます。実車での検証は今後の予定です (#118)。</td><td><a href="#ch14-sec-a-getstate">14</a>, <a href="#ch16-sec-query-observation">16</a></td></tr>
 <tr><td>接続スキャンの観測 <code>Vehicle.scanObservation</code> (スキャンで見つかるまでの時間、信号強度、オープン試行番号) と観察ログの <code>[connect:scan-hit]</code> 行 (FR-038)</td><td>#134 (M5 とは別)</td><td><span class="badge ok">完了</span> フェイクのコネクターのテストと 2026-11-13 および 2026-11-14 の iOS 接続 4 件で確認済み。Android 実機での確認は未実施</td><td><a href="#ch12-sec-scan-observation">12</a>, <a href="#ch18-sec-observe">18</a></td></tr>
 <tr><td>保存済みセッションのカウンターを使う前に予約: アプリが <code>disconnect()</code> なしで終了した後、次回起動の最初のリクエストが 1 回拒否されることはなくなりました (FR-017, ADR-0016, API の変更なし)</td><td>H17 (M5 とは別)</td><td><span class="badge ok">完了</span> FakeVehicle のテストで確認済み、実車確認は未実施</td><td><a href="#ch17-sec-cache">17</a>, <a href="#ch19-sec-cache">19</a>, <a href="#ch16">16</a></td></tr>
@@ -2786,6 +2821,7 @@ message PreconditionSchedule {
 <p>iOS のライブラリは Swift パッケージです。リポジトリのルートにある <code>Package.swift</code> が、各 GitHub Release に添付された静的な <code>Teslable.xcframework</code> を指しているため、パッケージの URL はリポジトリの URL と同じです。</p>
 <ol class="steps">
 <li>Xcode で <strong>File &gt; Add Package Dependencies…</strong> を選び、<code>https://github.com/smallmiro/tesla-ble-kmp</code> を入力します。</li>
+<li>DRIVE 応答圧縮を使うには、Xcode で <strong>Exact Version</strong> を選び、<code>1.1.0-beta.2</code> を指定するか、XcodeGen で <code>exactVersion: "1.1.0-beta.2"</code> を指定してください。SwiftPM では <code>.package(url: "https://github.com/smallmiro/tesla-ble-kmp", exact: "1.1.0-beta.2")</code> を使います。</li>
 <li>依存ルールに <code>1.0.0</code> からの <strong>Up to Next Major Version</strong> を選び、アプリのターゲットにプロダクト <code>Teslable</code> を追加します。</li>
 <li>Swift のコードに <code>import Teslable</code> と書きます。</li>
 </ol>
@@ -3588,11 +3624,11 @@ vehicle.<span class="f">addKeyRequest</span>(key.publicKey).<span class="f">coll
 <table>
 <thead><tr><th>項目</th><th>値</th></tr></thead>
 <tbody>
-<tr><td>認証</td><td>インフォテインメントのセッション上の AES-GCM、<code>flags</code> = 2 (<code>FLAG_ENCRYPT_RESPONSE</code>)。登録済みのキーが必要です</td></tr>
+<tr><td>認証</td><td>インフォテインメントのセッションで AES-GCM を使用します。既定の要求フラグは <code>0x02</code> で、圧縮を有効にした DRIVE 取得では <code>0x12</code> を使用します。登録済みのキーが必要です</td></tr>
 <tr><td>ドメイン</td><td><code>DOMAIN_INFOTAINMENT</code>。応答は <code>request_uuid</code> で対応付けます</td></tr>
 <tr><td>リクエストのペイロード</td><td><code>CarServer.Action{vehicleAction{getVehicleData{selector}}}</code>、セレクターはちょうど 1 つ (A8.1)。<code>CHARGE</code> は 16 進で <code>12040a021200</code></td></tr>
 <tr><td>リクエスト</td><td>1 回のリクエストにつき 1 カテゴリ。複数を一度に要求する方法はありません</td></tr>
-<tr><td>終了のタイミング</td><td>最初の応答</td></tr>
+<tr><td>終了のタイミング</td><td>最初の利用可能な応答を受け取った時点です。DRIVE 圧縮が有効な場合、その要求の GCM 認証とリプレイ防止の検査を通過する必要があります。</td></tr>
 <tr><td>応答</td><td><code>CarServer.Response.vehicleData</code> を、Wire が生成した型 <code>com.tesla.generated.carserver.vehicle.VehicleData</code> としてそのまま返します</td></tr>
 <tr><td>タイムアウト</td><td><code>timeout</code> がなければ既定のコマンドタイムアウト (5 秒)</td></tr>
 <tr><td>リトライ</td><td><a href="#ch16-sec-retry">16. エラー処理</a>: 車両が返した一時的なエラーはタイムアウトの範囲内で、新しいカウンター、ノンス、有効期限を使って再試行し、一時的な書き込みエラーは同じバイト列をもう一度書き込み、<code>Uncertain</code> は再送しません。コマンドと違い、読み取りは書き込みが失敗した後もこのリトライを続けます。2 回実行しても何も変わらないためです</td></tr>
@@ -3601,10 +3637,21 @@ vehicle.<span class="f">addKeyRequest</span>(key.publicKey).<span class="f">coll
 </table>
 
 <p>タイムアウト診断付きでカテゴリを取得するには、<code>val report = StateQueries.read(vehicle, StateCategory.DRIVE, StateQueryOptions.create())</code> を使います。設定済みのコマンドタイムアウトが適用され、<code>getState</code> と同じ規則で再試行します。通常の車両データやエラーは <code>report.result</code> から取得します。<code>report.timeoutObservation</code> に値があるのはタイムアウト時だけです。この値は、この呼び出しの各試行に対応する応答をまとめたもので、再試行の待機中に期限に達した場合は、それ以前の試行で受けた応答も含みます。<a href="#ch16-sec-query-observation">状態取得のタイムアウト時の応答観測</a>を参照してください。</p>
+<h4 id="ch14-sec-drive-compression">走行データ取得時の DRIVE 応答圧縮</h4>
+<p>自動設定を使うには、インフォテインメントのセッションを開始し、接続中の車両に対して自動判定を呼び出します。SDK は同じ接続で、圧縮を要求しない基準取得と、圧縮を要求する DRIVE 取得を順に行います。それぞれに指定した制限時間が適用され、省略時は設定済みのコマンド制限時間が適用されます。基準取得がタイムアウトしても、2 回目の要求を送信します。</p>
+<pre><code class="language-swift"><span class="k">let</span> mode = <span class="k">try</span> <span class="k">await</span> <span class="t">StateQueries</span>.shared.<span class="f">detectDriveCompression</span>(vehicle: vehicle, timeout: <span class="n">nil</span>)
+<span class="k">let</span> result = <span class="k">try</span> <span class="k">await</span> vehicle.<span class="f">getState</span>(category: .drive, timeout: <span class="n">nil</span>)</code></pre>
+<p>2 回目の要求に対する検証済み DRIVE 応答が圧縮されていれば <code>ENABLED</code>、非圧縮なら <code>DISABLED</code> を選択します。SDK は判定結果をその接続に適用して保存します。判定できない場合 (<code>INCONCLUSIVE</code>) は現在の設定を維持し、再試行できます。接続中でもインフォテインメントのセッションがない場合は、送信前に <code>NO_SESSION</code> を返します。接続が終了している場合や車両の実装が自動判定に対応していない場合は <code>UNAVAILABLE</code> を返します。判定中に手動で設定を変更すると、手動設定が優先されます (<code>SUPERSEDED</code>)。キャンセルは呼び出し元に伝播します。同じ接続で再び自動を選択した場合は、保存した判定結果を再利用できます。</p>
+<p>SDK は車両に接続するたびに圧縮が無効の状態で開始します。接続時にアプリが保存した設定を適用してください。現在の車両の実装が設定を受け付けると、設定メソッドは <code>true</code> を返します。次の通常の DRIVE 取得とそのすべての再試行にこの設定が適用されます。他のカテゴリや制御コマンドは通常どおり動作します。</p>
+<pre><code class="language-swift"><span class="k">let</span> applied = <span class="t">StateQueries</span>.shared.<span class="f">setDriveCompression</span>(vehicle: vehicle, enabled: enabled)
+<span class="k">let</span> result = <span class="k">try</span> <span class="k">await</span> vehicle.<span class="f">getState</span>(category: .drive, timeout: <span class="n">nil</span>)</code></pre>
+<p>同じ接続で 1 回の取得だけ圧縮設定を指定するには、Swift では <code>StateQueryOptions.companion.create(timeout: nil).withDriveCompression(enabled: enabled)</code> を渡します。Kotlin では <code>StateQueryOptions.create().withDriveCompression(enabled)</code> を使います。<code>StateQueries.read</code> を呼び出し、通常の車両データとして <code>report.result</code> を読み取ってください。<a href="#ch16-sec-query-observation">状態取得のエラー</a></p>
+<p>このオプションを有効にすると、圧縮応答と非圧縮応答の両方について GCM 認証とリプレイ防止の検査を行います。受信フラグの <code>0x08</code> ビットが圧縮を示します。SDK は入力が最大 1,024 バイト、出力が最大 16,384 バイトの完全な単一の zlib ストリームを処理し、元の <code>CarServer.Response.vehicleData</code> のフィールドを読み取ります。</p>
+<p>BLE ハンドシェイクからは、インストール済みのファームウェアのバージョンや圧縮への対応状況は分かりません。対応する最小バージョンも未確認です。ファームウェア <code>2026.38.3.2</code> の車両 1 台でルート設定中に行った iOS の試験では、圧縮を要求した 30 回すべてで圧縮応答 (239～251 バイト) を、基準となる 30 回すべてで非圧縮応答 (325～336 バイト) を受信しました。受信中断時の効果はまだ測定できていません。<a href="https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664063579">実測結果</a> · <a href="https://github.com/smallmiro/tesglance/issues/78#issuecomment-7664078578">ファームウェア</a></p>
 <h4 id="ch14-sec-drive-probe">読み取り専用の DRIVE 圧縮試験 (実験用ビルド)</h4>
 <p>Infotainment セッションを確立してから、圧縮の無効と有効を交互に切り替えて <code>StateQueries.probeDrive(vehicle, requestCompression, timeout)</code> を呼び出します。Swift では <code>try await StateQueries.shared.probeDrive(vehicle: vehicle, requestCompression: enabled, timeout: nil)</code> を呼び出します。各呼び出しでフラグ <code>0x02</code> または <code>0x12</code> を使って DRIVE 取得を 1 件認可し、設定済みのタイムアウトまたは呼び出し時に指定したタイムアウトを適用します。外部の車両実装では送信前に <code>unavailable</code> を返します。呼び出し元のキャンセルは伝播します。</p>
 <p><code>DriveProbeReport</code> はスカラー値のメタデータを保持します。GCM 認証とリプレイ検査を通過した応答のフラグは <code>replyFlags</code>、ペイロードのサイズは <code>payloadBytes</code> で確認できます。<code>decodedBytes</code> は非圧縮ペイロードまたは展開を完了したペイロードのバイト数です。サイズやフラグが不明の場合は <code>-1</code> です。結果が <code>drive</code> なら、<code>wrapper</code> の候補である <code>car-server-response</code> と <code>vehicle-data</code> のうち一方だけで DRIVE フィールドを識別できたことを示します。ほかのラッパー値は <code>both</code>、<code>unknown</code>、<code>unavailable</code> です。</p>
-<p>ほかの結果は <code>ambiguous</code>、<code>unknown-wrapper</code>、<code>invalid-zlib</code>、<code>size-limit</code>、<code>unexpected-compression</code>、<code>authenticated-mtu-fault</code>、<code>authenticated-fault</code>、<code>timeout-before-send</code>、<code>timeout-no-response</code>、<code>timeout-observed</code>、<code>timeout-unverified-mtu</code>、<code>unavailable</code>、<code>error</code> です。<code>timeout-before-send</code> は、最初の BLE 書き込みを開始する前に期限に達したことを示します。書き込み後のタイムアウトとは区別して集計してください。書き込みの確認を待っている間に要求に対応する応答が届く場合があります。その間にタイムアウトすると、応答を観測したことは記録されますが、フラグとサイズは不明です。圧縮を明示的に有効にした場合に限り、チェックサムが有効な単一の RFC 1950 ストリームを扱います。この試験での上限は入力 1,024 バイト、出力 16,384 バイトです。すべての試験レポートで、<code>unverifiedMtuFaults</code> は、要求に対応した応答のうち、GCM 検証に失敗し fault 25 を報告した件数です。暗号プロバイダーで失敗の原因を特定できなかった場合も含みます。ファームウェアの対応状況と圧縮応答のラッパーは実車での比較で確認します。通常の状態取得と制御コマンドには従来のフラグを使います。</p>
+<p>ほかの結果は <code>ambiguous</code>、<code>unknown-wrapper</code>、<code>invalid-zlib</code>、<code>size-limit</code>、<code>unexpected-compression</code>、<code>authenticated-mtu-fault</code>、<code>authenticated-fault</code>、<code>timeout-before-send</code>、<code>timeout-no-response</code>、<code>timeout-observed</code>、<code>timeout-unverified-mtu</code>、<code>unavailable</code>、<code>error</code> です。<code>timeout-before-send</code> は、最初の BLE 書き込みを開始する前に期限に達したことを示します。書き込み後のタイムアウトとは区別して集計してください。書き込みの確認を待っている間に要求に対応する応答が届く場合があります。その間にタイムアウトすると、応答を観測したことは記録されますが、フラグとサイズは不明です。圧縮を明示的に有効にした場合に限り、チェックサムが有効な単一の RFC 1950 ストリームを扱います。上限は入力 1,024 バイト、出力 16,384 バイトです。すべての試験レポートで、<code>unverifiedMtuFaults</code> は、要求に対応した応答のうち、GCM 検証に失敗し fault 25 を報告した件数です。暗号プロバイダーで失敗の原因を特定できなかった場合も含みます。</p>
 
 
 <h4 id="ch14-sec-a-categories">A8.1 カテゴリ</h4>
@@ -3696,7 +3743,7 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 <h4 id="ch14-sec-a-reading">A8.3 応答の読み方</h4>
 <ul>
 <li><strong>ないことは 0 ではありません。</strong>12 個の応答メッセージに直接ある、すべてのスカラーフィールドとメッセージフィールドは null を許容します。車両が送らなかったフィールドは <code>null</code> で、<code>speed = 0</code> は 0 のままです。<code>null</code> を 0 に置き換えないでください。繰り返しフィールド (<code>charge_schedules</code>、<code>precondition_schedules</code>) は、ない場合は空のリストです。<code>ChargeSchedule</code> などの入れ子のメッセージの中のフィールドは通常の proto3 の値なので、ない場合は 0、空、または false として読まれます。</li>
-<li><strong>使うすべてのフィールドを確認してください。</strong><code>vehicleData</code> がない応答は、空の <code>vehicleData</code> と同じ <code>Success(VehicleData())</code> になり、両者は区別できません。Go はこの場合 <code>(nil, nil)</code> を返しますが、ライブラリは、アプリがどのみちフィールドごとに確認するため、null でない結果を保ちます。<code>Ping</code> など別の種類の応答も、同じ空の結果になります。</li>
+<li><strong>使うすべてのフィールドを確認してください。</strong>既定の経路では、<code>vehicleData</code> フィールドを含まない応答（<code>Ping</code> の応答を含む）は <code>Success(VehicleData())</code> になります。DRIVE 圧縮が有効な場合、このフィールドが欠けていると、圧縮応答でも非圧縮応答でも <code>BadResponse</code> と <code>INVALID_RESPONSE</code> を返します。<code>vehicleData</code> フィールドが存在して内容が空の場合は、どちらのモードでも成功です。</li>
 <li><strong>応答は <code>category</code> と照合されません</strong> (Go と同じ)。要求したカテゴリのフィールドを読んでください。別のフィールドが届いた場合は、そのまま渡されます。</li>
 <li><strong><code>Success</code> は新しい測定値の証拠ではありません。</strong><code>timestamp</code> を前回の応答と比較してください。動いていなければ、値を最新のものとして表示しないでください。<code>null</code> の場合は判断できません。<code>timestamp</code> は Wire の <code>Instant</code> で、<code>getEpochSecond()</code> は共通の Kotlin と Swift のどちらでも使えます。</li>
 <li>速度、出力、オドメーターは <code>DRIVE</code> にしかなく、この応答は車両のサイズ上限を超えることがあります (<a href="#ch16-sec-size-limit">16. エラー処理</a>)。リアルタイムの速度は保証されず、ほかの取得元もありません。</li>
@@ -4735,18 +4782,19 @@ Asleep:   connect → vehicleStatus() shows ASLEEP → startSession(setOf(VCSEC)
 <tr><td><code>Unavailable</code></td><td>SDK が外部の <code>Vehicle</code> 実装に取得を一度委譲し、その実装でタイムアウトが発生しました。</td></tr>
 </tbody>
 </table>
-<p>Android の組み込み暗号プロバイダーはタグの不一致を識別できます。現在の iOS プロバイダーは複数の失敗をまとめて扱うため、該当する応答は <code>OtherResponseObserved</code> に含まれます。送信前の <code>NoSession</code> では観測値は null です。再試行の判断には通常の取得結果を使ってください。未検証のサイズエラーコードからは、タイムアウトの原因や交渉済みの ATT MTU を特定できません。このコードを根拠に、車両の起動、再接続、キー登録、セッションのリセットを自動実行しないでください。応答圧縮 (FR-107) は実装予定です。</p>
+<p>Android の組み込み暗号プロバイダーはタグの不一致を識別できます。現在の iOS プロバイダーは複数の失敗をまとめて扱うため、該当する応答は <code>OtherResponseObserved</code> に含まれます。送信前の <code>NoSession</code> では観測値は null です。再試行の判断には通常の取得結果を使ってください。未検証のサイズエラーコードからは、タイムアウトの原因や交渉済みの ATT MTU を特定できません。このコードを根拠に、車両の起動、再接続、キー登録、セッションのリセットを自動実行しないでください。</p>
+<p>DRIVE のペイロードを受け付けられない場合は、<code>report.compressionFailure</code> で <code>UNEXPECTED_COMPRESSION</code>、<code>INVALID_ZLIB</code>、<code>SIZE_LIMIT</code>、<code>INVALID_RESPONSE</code> のどれに該当するかを <code>BadResponse</code> と併せて確認できます。外部の車両実装で圧縮を明示的に有効にした DRIVE 取得は、送信前に <code>Failure(InvalidArgument)</code> と <code>UNSUPPORTED_VEHICLE</code> を返します。デコードに失敗すると、その呼び出しは終了します。<a href="#ch14-sec-drive-compression">圧縮の設定</a></p>
 
 <h4 id="ch16-sec-size-limit"><code>getState</code> の応答サイズ上限</h4>
-<p>応答がサイズ上限を超えると、車両はデータを送りません。実車で観測された最大の応答は約 453 バイトで、仕様ではなく観測値です。<code>getState()</code> は <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code> を返し、アプリが応答を小さくする方法はありません。</p>
+<p>車両は応答がサイズ上限を超えたことを報告する場合があります。SDK がこのエラーを受け付けると、<code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code> を返します。ある実車記録で観測された最大のフレームは 453 バイトでした。車両のペイロード上限と接続時に交渉した ATT MTU は別の値です。DRIVE 取得時にはアプリから圧縮応答を要求できます。</p>
 <p>最も起きやすいのは <code>Drive</code> です。目的地の名前が長いほど頻繁になり、数十秒間失敗したという報告や、Model S/X のあるビルド（<code>2026.27.6.15</code>、韓国）では経路がなくてもほぼ常に失敗するという報告があります。</p>
-<p>ライブラリはリクエストを再送しません。このエラーのためにセッションを消したり、再接続したり、車両を起こしたりはしません。応答に付いてきたセッション情報は、いつもどおり適用されます。このエラーは、車両がいなくなった、またはスリープしたという意味ではありません。最後の値を経過時間とともに保持し、古くなりすぎたら取得不可と表示し、短い間隔で繰り返し再試行しないでください。リアルタイムの速度は保証されず、ファームウェアごとの動作は実車では確認されていません (#118)。</p>
+<p>ライブラリはリクエストを再送しません。このエラーのためにセッションを消したり、再接続したり、車両を起こしたりはしません。応答に付いてきたセッション情報は、いつもどおり適用されます。このエラーは、車両がいなくなった、またはスリープしたという意味ではありません。最後の値を経過時間とともに保持し、古くなりすぎたら取得不可と表示し、短い間隔で繰り返し再試行しないでください。リアルタイムの速度を取得するには、利用可能な応答を受信する必要があります。ファームウェア 2026.38.3.2 を搭載した車両は、比較試験で圧縮 DRIVE 応答を返しました。受信中断中の復旧効果はまだ測定できていません (#118)。</p>
 <p><strong>実車の証拠 (有力、自分の <code>getState</code> ではありません):</strong> あるセッションで、別の Bluetooth クライアントへの応答がこちらのリンクに届き (<a href="#ch14-sec-b-catalogue">14、B3.5</a>)、インフォテインメントのフレーム 1690 個のうち 132 個が <code>MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED</code> でした。ペイロードのない 106 バイトのフレームで、エラーは平文の <code>signedMessageStatus</code> にありました。132 個すべてが 1 つの接続の約 11 分間に集中し、1 個か 2 個ずつ続き、その多くの直後に <code>session_info</code> の応答が届きました。次の接続には 1 個もありません。そのセッションの最大フレームは 453 バイト (暗号文 350 バイト) でした。クライアントの要求は見えず、ペイロードも暗号化されているので、何を問い合わせたかは不明です。</p>
 
 <h4 id="ch16-sec-authenticity">応答の真正性</h4>
 <div class="callout warn">
 <strong><code>getState</code> に基づいて安全に関わる判断をしないでください</strong>
-<p>Go 原本と同様に、ライブラリは平文の応答を受け入れます。2024.38 より前のファームウェアは応答を暗号化しないためです (<code>vehicle-command/pkg/protocol/protocol.md:751</code>)。平文の応答には認証タグがないため、BLE 接続上の第三者が読み取りデータを偽造できます。<code>vehicleStatus()</code> と <code>vehicle.events</code> も設計上は認証のない平文で、同じ扱いです (<a href="#ch14-sec-a-transport">14、A1</a>、<a href="#ch14-sec-b-wire">B1</a>)。平文の経路にはドメインの確認がないためコマンド応答も例外ではなく、偽造された平文の VCSEC 応答を受け取ると、車両が実行していなくても <code>lock()</code> などのコマンドが <code>Success</code> を返すことがあります。未実装の予定事項(ADR-0015): 認証付きコマンドは検証済みの暗号化応答がなければ成功しなくなり、2024.38 より前のファームウェアはサポートされなくなります。</p>
+<p>DRIVE 圧縮を有効にすると、SDK は検証済みの暗号化応答だけを受け付けます。既定の経路では Go 原本と同様に、ライブラリは平文の応答を受け入れます。2024.38 より前のファームウェアは応答を暗号化しないためです (<code>vehicle-command/pkg/protocol/protocol.md:751</code>)。平文の応答には認証タグがないため、BLE 接続上の第三者が読み取りデータを偽造できます。<code>vehicleStatus()</code> と <code>vehicle.events</code> も設計上は認証のない平文で、同じ扱いです (<a href="#ch14-sec-a-transport">14、A1</a>、<a href="#ch14-sec-b-wire">B1</a>)。平文の経路にはドメインの確認がないためコマンド応答も例外ではなく、偽造された平文の VCSEC 応答を受け取ると、車両が実行していなくても <code>lock()</code> などのコマンドが <code>Success</code> を返すことがあります。未実装の予定事項(ADR-0015): 認証付きコマンドは検証済みの暗号化応答がなければ成功しなくなり、2024.38 より前のファームウェアはサポートされなくなります。</p>
 </div>
 
 <h3 id="ch16-sec-transport">Bluetooth とキーストアのエラー</h3>
@@ -5130,8 +5178,8 @@ _ = <span class="k">try</span> <span class="k">await</span> vehicle.<span class=
 <tr><td><code>getState()</code> が <code>NoSession</code> を返す</td><td>インフォテインメントのセッションがまだない、または保存済みのセッションが古くなっています</td><td><code>startSession(setOf(VehicleDomain.INFOTAINMENT))</code> を呼んでから、もう一度問い合わせてください。<code>sessions</code> が <code>Ready(fromCache = true)</code> だった場合、この失敗の後に <code>None</code> に変わります</td></tr>
 <tr><td><code>startSession</code> は成功したのに <code>getState()</code> が <code>Uncertain(Timeout(afterSend = true))</code> を返す</td><td>インフォテインメントがスリープしています (保存済みのセッションはスリープ状態とは無関係で、<code>getState</code> は車両を起こしません)。または応答が失われました</td><td><code>vehicleStatus()</code> を読んでください。<code>ASLEEP</code> なら <a href="#ch14-sec-a-order">14、A8.2</a> のウェイクアップの順序に従います。そうでなければ最後の値を保持し、後でもう一度問い合わせます</td></tr>
 <tr><td><code>getState()</code> が <code>Failure(Timeout(afterSend = false))</code> を返す</td><td>リクエストの書き込みが始まる前、または再試行の間に時間切れになりました。例: 起こしている間に車両が busy を返す場合</td><td>後でもう一度問い合わせます。起こした直後は長めの <code>timeout</code> を渡してください</td></tr>
-<tr><td><code>getState(DRIVE)</code> が <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code> を返す</td><td>応答が車両のサイズ上限を超えています。目的地の名前が長いほど起きやすくなります。車両がいなくなったりスリープしたりしたわけではありません</td><td>最後の値を経過時間とともに保持し、短い間隔で繰り返さず、後でもう一度問い合わせます。より小さいクエリはありません (<a href="#ch16-sec-size-limit">16. エラー処理</a>)</td></tr>
-<tr><td><code>getState()</code> が <code>Success</code> を返すが、フィールドが <code>null</code></td><td>車両がそのフィールドを送らなかった、または応答に <code>vehicleData</code> がありませんでした</td><td>0 ではなく「値なし」と表示してください (<a href="#ch14-sec-a-reading">14、A8.3</a>)。実車 1 台で観測したフィールドは記録とカテゴリによって異なりました (<a href="#ch14-sec-a-unconfirmed">14、A8.5</a>、#118)</td></tr>
+<tr><td><code>getState(DRIVE)</code> が <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code> を返す</td><td>車両が応答のサイズ超過を報告しました。ルートを設定すると応答が大きくなる場合があります</td><td>最後に取得した値と取得からの経過時間を表示してください。次回以降の取得では、アプリから DRIVE 応答圧縮を有効にできます。<a href="#ch14-sec-drive-compression">状態取得</a> · <a href="#ch16-sec-size-limit">エラー処理</a></td></tr>
+<tr><td><code>getState()</code> が <code>Success</code> を返すが、フィールドが <code>null</code></td><td>車両が該当フィールドを省略しました。既定の経路では <code>vehicleData</code> フィールド全体が省略されている場合もあります</td><td>0 ではなく「値なし」と表示してください (<a href="#ch14-sec-a-reading">14、A8.3</a>)。実車 1 台で観測したフィールドは記録とカテゴリによって異なりました (<a href="#ch14-sec-a-unconfirmed">14、A8.5</a>、#118)</td></tr>
 <tr><td><code>getState()</code> が <code>Success</code> で同じ値をまた返す</td><td><code>Success</code> は新しい測定値の証拠ではありません</td><td><code>timestamp</code> を前回の応答と比較してください (<a href="#ch14-sec-a-reading">14、A8.3</a>)</td></tr>
 </tbody>
 </table>

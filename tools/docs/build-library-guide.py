@@ -245,6 +245,11 @@ def parameter(param, api=None):
             "변환할 박싱된 Duration?. null이면 -1을 반환.",
             "Boxed Duration? to convert. null returns -1.",
             "変換するボックス化された Duration?。null は -1 を返します。")
+    if name == "timeout" and api and api["name"] == "detectDriveCompression":
+        return "10.seconds", tr(
+            "비압축·압축 조회 각각의 제한 시간. null이면 설정된 명령 제한 시간을 쓴다.",
+            "Timeout for each of the two probes. A null value uses the configured command timeout.",
+            "2 回の取得それぞれの制限時間。null の場合は設定されたコマンドタイムアウトを使います。")
     if typ == "StateQueryOptions":
         return "StateQueryOptions.create()", tr(
             "이 조회의 제한 시간. 기본값은 차량에 설정된 명령 제한 시간.",
@@ -295,6 +300,8 @@ def call_example(api):
         call = "error." + name.split(".")[-1]
     elif name == "create":
         call = owner + ".create"
+    elif name == "withDriveCompression":
+        call = "StateQueryOptions.create().withDriveCompression"
     elif name == "parseOrNull":
         call = "Vin.parseOrNull"
     elif name == "requireValidAlias":
@@ -311,6 +318,18 @@ def call_example(api):
 def result_text(api, lang):
     ret, name = api["returns"], api["name"]
     special = {
+        "detectDriveCompression": tr(
+            "같은 연결의 비압축·압축 DRIVE 응답을 비교해 설정을 적용한다. 판정 보류, 지원 불가, 수동 변경 우선도 구분한다.",
+            "Probes DRIVE with compression off and on and applies the observed choice on this connection. Also reports an inconclusive test, an unavailable vehicle or a superseding manual selection.",
+            "同じ接続で圧縮なし・ありの DRIVE 応答を比較して設定を適用します。判定保留、利用不可、手動設定の優先も区別します。"),
+        "setDriveCompression": tr(
+            "내장 차량에 설정을 적용하면 true, 외부 구현이면 false. 새 연결마다 앱 설정을 적용한다.",
+            "True when the SDK vehicle accepts the setting, false for an external implementation. Apply the app preference on each new connection.",
+            "SDK の車両が設定を受け付けると true、外部実装では false。接続ごとにアプリの設定を適用します。"),
+        "withDriveCompression": tr(
+            "기존 제한 시간을 유지하면서 이번 DRIVE 조회에만 적용하는 새 옵션을 반환한다.",
+            "Returns new options that keep the timeout and override compression for one DRIVE read.",
+            "制限時間を保持し、1 回の DRIVE 取得だけ圧縮の設定を上書きする新しいオプションを返します。"),
         "startSession": tr(
             "Success(Unit): 요청한 도메인의 인증 준비 완료(캐시 복원도 성공). Failure(error): RequiresKey/KeyNotPaired/Locked/Timeout 등. 기본 제한 시간은 handshakeTimeout.",
             "Success(Unit): requested domains are ready for authentication, including cache restores. Failure(error): RequiresKey/KeyNotPaired/Locked/Timeout, etc. Uses handshakeTimeout by default.",
@@ -353,9 +372,9 @@ def result_text(api, lang):
                   "Outcome, verified reply flags, lengths, wrapper classification and count of unverified fault observations.",
                   "DRIVE 比較の結果、検証済み応答のフラグとサイズ、ラッパーの判定、未検証の fault 観測件数を返します。")[lang]
     if ret == "StateQueryReport":
-        return tr("기존 조회 결과와 시간 초과 시 해당 호출의 응답 관찰을 제공한다.",
-                  "The ordinary read result and, on timeout, observations for that call.",
-                  "通常の取得結果と、タイムアウト時はその呼び出しの応答観測を返します。")[lang]
+        return tr("기존 조회 결과와 선택적 compressionFailure 또는 시간 초과 시 timeoutObservation을 제공한다.",
+                  "The ordinary result with an optional compressionFailure or, on timeout, a timeoutObservation for this call.",
+                  "通常の結果と任意の compressionFailure、タイムアウト時はその呼び出しの timeoutObservation を返します。")[lang]
     if name in special:
         return special[name][lang]
     if name in ("disconnect", "close"):
@@ -521,6 +540,7 @@ def outline(file):
 
 MODEL_FILES = sorted((DOMAIN / "model").glob("*.kt")) + [
     SDK / "SessionStatus.kt", SDK / "TeslaBleConfig.kt", SDK / "Vehicle.kt", SDK / "StateQueryReport.kt", SDK / "DriveProbeReport.kt",
+    SDK / "DriveCompressionDetection.kt",
     DOMAIN / "port/VehicleKeyStore.kt", DOMAIN / "port/TransportFactory.kt",
     DOMAIN / "port/TeslaLogger.kt", DOMAIN / "cache/CachedSession.kt",
     DOMAIN / "port/EcdhPrivateKey.kt",

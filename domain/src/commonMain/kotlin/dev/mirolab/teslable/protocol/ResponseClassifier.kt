@@ -38,6 +38,10 @@ public object ResponseClassifier {
         return operationStatusError(status)
     }
 
+    /** Only the fault number is covered by the GCM response metadata. */
+    @InternalTeslableApi
+    public fun signedFaultError(message: RoutableMessage): VehicleError? = faultError(message.signedMessageStatus)
+
     /** Go `GetError` 1단계: `signed_message_fault`. 값이 없으면(NONE) 다음 단계로 넘어가도록 null. */
     private fun faultError(status: MessageStatus?): VehicleError? {
         val fault = status?.signed_message_fault ?: MessageFault_E.MESSAGEFAULT_ERROR_NONE

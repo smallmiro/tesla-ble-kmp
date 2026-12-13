@@ -31,8 +31,10 @@ import dev.mirolab.teslable.port.TransportState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
@@ -69,6 +72,8 @@ internal class DefaultVehicle(
     override val sessions: StateFlow<Map<VehicleDomain, SessionStatus>> = states.asStateFlow()
 
     private val closed = MutableStateFlow(false)
+
+    internal val driveCompression = DriveCompressionPolicy()
 
     /** 연결이 끝났는지: 링크가 끊겼거나(`Disconnected`, 이유와 상관없이) [disconnect]가 불렸다. 둘 다 한 번 서면 되돌아가지 않는다. */
     private val ended: Flow<Boolean> = combine(connection, closed) { state, isClosed -> isClosed || state is TransportState.Disconnected }
@@ -170,18 +175,33 @@ internal class DefaultVehicle(
     override suspend fun vehicleStatus(timeout: Duration?): VehicleResult<VehicleStatus> =
         session.info.vehicleStatus(timeout ?: config.commandTimeout)
 
+    @OptIn(InternalTeslableApi::class)
     override suspend fun getState(
         category: StateCategory,
         timeout: Duration?,
-    ): VehicleResult<VehicleData> =
-        session.infotainment.getState(category, timeout ?: config.commandTimeout).reconciling(VehicleDomain.INFOTAINMENT)
+    ): VehicleResult<VehicleData> {
+        val deadline = timeout ?: config.commandTimeout
+        val result =
+            if (category == StateCategory.DRIVE && driveCompression.enabled) {
+                session.infotainment.getDriveStateCompressed(deadline, ::inflateProbe).result
+            } else {
+                session.infotainment.getState(category, deadline)
+            }
+        return result.reconciling(VehicleDomain.INFOTAINMENT)
+    }
 
     @OptIn(InternalTeslableApi::class)
     internal suspend fun readState(
         category: StateCategory,
         options: StateQueryOptions,
     ): StateQueryReport {
-        val query = session.infotainment.getStateObserved(category, options.timeout ?: config.commandTimeout)
+        val deadline = options.timeout ?: config.commandTimeout
+        val query =
+            if (category == StateCategory.DRIVE && (options.driveCompressionOverride ?: driveCompression.enabled)) {
+                session.infotainment.getDriveStateCompressed(deadline, ::inflateProbe)
+            } else {
+                session.infotainment.getStateObserved(category, deadline)
+            }
         val faultCount = query.unverifiedMtuFaultCount
         val observation =
             when {
@@ -189,8 +209,37 @@ internal class DefaultVehicle(
                 query.observedResponse -> StateQueryTimeoutObservation.OtherResponseObserved
                 else -> StateQueryTimeoutObservation.NoResponseObserved
             }
-        return StateQueryReport(query.result.reconciling(VehicleDomain.INFOTAINMENT), observation)
+        return StateQueryReport(query.result.reconciling(VehicleDomain.INFOTAINMENT), observation, query.decodingFailure?.toPublic())
     }
+
+    internal suspend fun detectDriveCompression(timeout: Duration?): DriveCompressionDetection =
+        driveCompression.detect(::driveDetectionUnavailable) { enabled -> probeDriveWhileConnected(enabled, timeout) }
+
+    private suspend fun probeDriveWhileConnected(
+        enabled: Boolean,
+        timeout: Duration?,
+    ): DriveProbeReport =
+        coroutineScope {
+            val probe = async(start = CoroutineStart.UNDISPATCHED) { probeDrive(enabled, timeout) }
+            if (probe.isCompleted) return@coroutineScope probe.await()
+            val disconnected = async { ended.first { it } }
+            try {
+                select {
+                    disconnected.onAwait { DriveProbeReport("unavailable") }
+                    probe.onAwait { it }
+                }
+            } finally {
+                probe.cancel()
+                disconnected.cancel()
+            }
+        }
+
+    private fun driveDetectionUnavailable(): DriveCompressionDetection? =
+        when {
+            closed.value || connection.value != TransportState.Connected -> DriveCompressionDetection.UNAVAILABLE
+            !session.isReady(VehicleDomain.INFOTAINMENT.wire) -> DriveCompressionDetection.NO_SESSION
+            else -> null
+        }
 
     @OptIn(InternalTeslableApi::class)
     internal suspend fun probeDrive(

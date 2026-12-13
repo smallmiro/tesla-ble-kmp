@@ -8,12 +8,14 @@ import dev.mirolab.teslable.InternalTeslableApi
 import dev.mirolab.teslable.application.dispatcher.Dispatcher
 import dev.mirolab.teslable.application.dispatcher.QueryObservation
 import dev.mirolab.teslable.application.dispatcher.awaitOutcome
+import dev.mirolab.teslable.application.dispatcher.requiresAuthenticatedReply
 import dev.mirolab.teslable.application.dispatcher.retryWhileRetriable
 import dev.mirolab.teslable.application.dispatcher.valueOr
 import dev.mirolab.teslable.application.dispatcher.withAttemptTimeout
 import dev.mirolab.teslable.application.infotainment.DriveProbeEvidence
 import dev.mirolab.teslable.application.infotainment.ProbeInflation
 import dev.mirolab.teslable.application.infotainment.runDriveProbe
+import dev.mirolab.teslable.application.infotainment.stateQueryFlags
 import dev.mirolab.teslable.model.VehicleError
 import dev.mirolab.teslable.model.VehicleResult
 import dev.mirolab.teslable.model.toResult
@@ -22,6 +24,7 @@ import dev.mirolab.teslable.protocol.ResponseClassifier
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * Go `Vehicle.Send`/`trySend`: 응답 하나를 기다리는 명령(Infotainment, 세션정보 조회). `shouldRetry()` 오류(BUSY, INVALID_SIGNATURE,
@@ -45,6 +48,8 @@ public class SendWithRetry(
 ) {
     /** 기본 명령 시간(D29). */
     public val commandTimeout: Duration get() = timeouts.commandTimeout
+
+    internal val clock: TimeSource get() = dispatcher.clock
 
     /**
      * 페이로드를 [domain]으로 보내고 응답 하나를 돌려준다. 프로토콜 계층 오류([ResponseClassifier.protocolError])는 값으로.
@@ -71,9 +76,11 @@ public class SendWithRetry(
         payload: ByteArray,
         auth: AuthMethod,
         timeout: Duration,
-        observation: QueryObservation? = null,
-    ): VehicleResult<RoutableMessage> =
-        perform(Request(domain, payload.toByteString(), auth, DEFAULT_FLAGS, repeatSafe = true, observation), timeout)
+        observation: QueryObservation,
+    ): VehicleResult<RoutableMessage> {
+        val flags = stateQueryFlags(observation.mode == QueryObservation.Mode.COMPRESSED_DRIVE)
+        return perform(Request(domain, payload.toByteString(), auth, flags, repeatSafe = true, observation), timeout)
+    }
 
     @OptIn(InternalTeslableApi::class)
     internal suspend fun probeDrive(
@@ -125,14 +132,25 @@ public class SendWithRetry(
                 .send(message, request.auth, timeouts.commandLifetime, request.observation) { afterSend(true) }
                 .valueOr { return it.toResult() }
         afterSend(true) // 넘겨준 요청은 쓰기를 부른 요청이다(알리지 않는 전송 구현에 대비)
-        val result = pending.use { sent -> sent.awaitOutcome(request.repeatSafe, dispatcher.log) { reply(sent.receive()) } }
+        val result = pending.use { sent -> sent.awaitOutcome(request.repeatSafe, dispatcher.log) { reply(sent.receive(), request) } }
         afterSend(false)
         return result
     }
 
     /** Go `trySend`의 `protocol.GetError(response)`: 프로토콜 계층 오류면 그 오류, 아니면 응답 그대로. */
-    private fun reply(response: RoutableMessage): VehicleResult<RoutableMessage> =
-        ResponseClassifier.protocolError(response)?.toResult() ?: VehicleResult.Success(response)
+    @OptIn(InternalTeslableApi::class)
+    private fun reply(
+        response: RoutableMessage,
+        request: Request,
+    ): VehicleResult<RoutableMessage> {
+        val error =
+            if (request.observation?.mode.requiresAuthenticatedReply(response.flags)) {
+                ResponseClassifier.signedFaultError(response)
+            } else {
+                ResponseClassifier.protocolError(response)
+            }
+        return error?.toResult() ?: VehicleResult.Success(response)
+    }
 
     /** 상수. */
     public companion object {

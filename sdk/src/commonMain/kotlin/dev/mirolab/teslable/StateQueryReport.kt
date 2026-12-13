@@ -1,6 +1,7 @@
 package dev.mirolab.teslable
 
 import com.tesla.generated.carserver.vehicle.VehicleData
+import dev.mirolab.teslable.application.infotainment.StatePayloadFailure
 import dev.mirolab.teslable.model.VehicleError
 import dev.mirolab.teslable.model.VehicleResult
 import kotlin.time.Duration
@@ -9,13 +10,49 @@ import kotlin.time.Duration
 public class StateQueryOptions private constructor(
     /** Total query time limit. A null value uses the vehicle's configured command timeout. */
     public val timeout: Duration?,
+    internal val driveCompressionOverride: Boolean?,
 ) {
+    private constructor(timeout: Duration?) : this(timeout, null)
+
+    /**
+     * Returns a copy that requests or disables compression on this DRIVE read and its retries.
+     * Other categories ignore this setting. The connection's preference is unaffected.
+     */
+    public fun withDriveCompression(enabled: Boolean): StateQueryOptions = StateQueryOptions(timeout, enabled)
+
     /** Factory also available to Swift callers. */
     public companion object {
-        /** Creates options with the same timeout semantics as [Vehicle.getState]. */
+        /** Uses [Vehicle.getState] timeout semantics and the current connection's DRIVE preference. */
         public fun create(timeout: Duration? = null): StateQueryOptions = StateQueryOptions(timeout)
     }
 }
+
+/** Reason a query could not use or decode a response under the DRIVE compression policy. */
+public enum class StateQueryCompressionFailure {
+    /** Explicitly requested on an external [Vehicle] implementation. The call ended before sending. */
+    UNSUPPORTED_VEHICLE,
+
+    /** A reply carried a compression flag when the read did not request compression. */
+    UNEXPECTED_COMPRESSION,
+
+    /** The payload did not contain exactly one complete, checksummed zlib stream. */
+    INVALID_ZLIB,
+
+    /** The input or expanded payload exceeded the SDK limit. */
+    SIZE_LIMIT,
+
+    /** The verified payload could not be interpreted as the expected DRIVE response. */
+    INVALID_RESPONSE,
+}
+
+@OptIn(InternalTeslableApi::class)
+internal fun StatePayloadFailure.toPublic(): StateQueryCompressionFailure =
+    when (this) {
+        StatePayloadFailure.UNEXPECTED_COMPRESSION -> StateQueryCompressionFailure.UNEXPECTED_COMPRESSION
+        StatePayloadFailure.INVALID_ZLIB -> StateQueryCompressionFailure.INVALID_ZLIB
+        StatePayloadFailure.SIZE_LIMIT -> StateQueryCompressionFailure.SIZE_LIMIT
+        StatePayloadFailure.INVALID_RESPONSE -> StateQueryCompressionFailure.INVALID_RESPONSE
+    }
 
 /** Allowlisted fault reported by a reply whose authentication tag failed verification. */
 public enum class StateQueryReportedFault {
@@ -48,7 +85,11 @@ public class StateQueryReport internal constructor(
     /** The ordinary [Vehicle.getState] result. Successful data may contain private route information. */
     public val result: VehicleResult<VehicleData>,
     observation: StateQueryTimeoutObservation,
+    /** Present for a compression policy or payload failure. */
+    public val compressionFailure: StateQueryCompressionFailure?,
 ) {
+    internal constructor(result: VehicleResult<VehicleData>, observation: StateQueryTimeoutObservation) : this(result, observation, null)
+
     /** Present only when [result] carries [VehicleError.Timeout], before or after sending. */
     public val timeoutObservation: StateQueryTimeoutObservation? =
         observation.takeIf {

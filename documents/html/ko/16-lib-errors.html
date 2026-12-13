@@ -157,18 +157,19 @@
 <tr><td><code>Unavailable</code></td><td>SDK가 외부 <code>Vehicle</code> 구현에 조회를 한 번 위임했고, 그 구현에서 타임아웃이 발생했습니다.</td></tr>
 </tbody>
 </table>
-<p>Android 내장 암호 프로바이더는 태그 불일치를 식별할 수 있습니다. 현재 iOS 프로바이더는 여러 실패 원인을 하나로 처리하므로 이러한 응답은 <code>OtherResponseObserved</code>에 포함됩니다. 전송 전 <code>NoSession</code>이 발생하면 관찰 값은 null입니다. 재시도 여부는 기존 조회 결과로 판단하세요. 미검증 크기 오류 코드로는 타임아웃 원인이나 협상된 ATT MTU를 확정할 수 없습니다. 이 코드를 근거로 차량 깨우기, 재연결, 키 등록, 세션 초기화를 자동 실행하지 마세요. 응답 압축(FR-107)은 구현 예정입니다.</p>
+<p>Android 내장 암호 프로바이더는 태그 불일치를 식별할 수 있습니다. 현재 iOS 프로바이더는 여러 실패 원인을 하나로 처리하므로 이러한 응답은 <code>OtherResponseObserved</code>에 포함됩니다. 전송 전 <code>NoSession</code>이 발생하면 관찰 값은 null입니다. 재시도 여부는 기존 조회 결과로 판단하세요. 미검증 크기 오류 코드로는 타임아웃 원인이나 협상된 ATT MTU를 확정할 수 없습니다. 이 코드를 근거로 차량 깨우기, 재연결, 키 등록, 세션 초기화를 자동 실행하지 마세요.</p>
+<p>DRIVE 페이로드가 거부되면 <code>report.compressionFailure</code>에서 <code>UNEXPECTED_COMPRESSION</code>, <code>INVALID_ZLIB</code>, <code>SIZE_LIMIT</code>, <code>INVALID_RESPONSE</code> 중 원인을 <code>BadResponse</code>와 함께 확인할 수 있습니다. 외부 차량 구현에서 압축을 명시적으로 켠 DRIVE 조회는 전송 전에 <code>Failure(InvalidArgument)</code>와 <code>UNSUPPORTED_VEHICLE</code>을 반환합니다. 디코딩이 실패하면 해당 호출이 끝납니다. <a href="14-lib-reading-state.html#sec-drive-compression">압축 설정</a></p>
 
 <h3 id="sec-size-limit"><code>getState</code> 응답 크기 상한</h3>
-<p>응답이 크기 상한을 넘으면 차량은 데이터를 보내지 않습니다. 실차에서 관측된 최대 응답은 약 453바이트이며, 규격이 아니라 관측값입니다. <code>getState()</code>는 <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code>을 돌려주고, 앱이 응답을 줄일 방법은 없습니다.</p>
+<p>차량은 응답이 크기 상한을 넘었다고 보고할 수 있습니다. SDK가 이 오류를 받아들이면 <code>Uncertain(ProtocolFault(RESPONSE_MTU_EXCEEDED))</code>를 반환합니다. 한 실차 기록에서 관측한 최대 프레임 크기는 453바이트였습니다. 차량의 페이로드 상한과 연결 시 협상한 ATT MTU는 별개의 값입니다. DRIVE 조회에서 앱은 압축 응답을 요청할 수 있습니다.</p>
 <p><code>Drive</code>에서 가장 잘 일어납니다. 목적지 이름이 길수록 잦아지며, 수십 초간 실패했다는 보고와 Model S/X의 한 빌드(<code>2026.27.6.15</code>, 한국)에서 경로가 없어도 거의 항상 실패한다는 보고가 있습니다.</p>
-<p>라이브러리는 요청을 다시 보내지 않습니다. 이 오류 때문에 세션을 지우거나, 다시 연결하거나, 차량을 깨우지 않습니다. 응답에 함께 온 세션 정보는 평소처럼 적용됩니다. 이 오류는 차량이 사라졌거나 잠들었다는 뜻이 아닙니다. 마지막 값을 경과 시간과 함께 유지하고, 너무 오래되면 조회 불가로 표시하며, 짧은 간격으로 반복해서 재시도하지 마세요. 실시간 속도는 보장되지 않으며, 펌웨어별 동작은 실차에서 확인되지 않았습니다(#118).</p>
+<p>라이브러리는 요청을 다시 보내지 않습니다. 이 오류 때문에 세션을 지우거나, 다시 연결하거나, 차량을 깨우지 않습니다. 응답에 함께 온 세션 정보는 평소처럼 적용됩니다. 이 오류는 차량이 사라졌거나 잠들었다는 뜻이 아닙니다. 마지막 값을 경과 시간과 함께 유지하고, 너무 오래되면 조회 불가로 표시하며, 짧은 간격으로 반복해서 재시도하지 마세요. 실시간 속도는 사용 가능한 응답이 도착해야 알 수 있습니다. 펌웨어 2026.38.3.2에서는 비교 실험 중 압축된 DRIVE 응답을 받았습니다. 수신 공백이 발생한 상태에서 복구되는지는 아직 측정하지 못했습니다(#118).</p>
 <p><strong>실차 증거(유력, 우리 <code>getState</code>가 아님):</strong> 한 세션에서 다른 블루투스 클라이언트 앞 응답이 우리 링크로 들어왔고(<a href="14-lib-reading-state.html#sec-b-catalogue">14, B3.5</a>), 인포테인먼트 프레임 1690개 중 132개가 <code>MESSAGEFAULT_ERROR_RESPONSE_MTU_EXCEEDED</code>였습니다. 페이로드가 없는 106바이트 프레임이고 오류는 평문 <code>signedMessageStatus</code>에 있었습니다. 132개 모두 한 연결의 약 11분 안에 몰려 있었고, 한두 개씩 이어졌으며, 그 대부분의 바로 뒤에 <code>session_info</code> 응답이 왔습니다. 다음 연결에는 하나도 없었습니다. 그 세션의 가장 큰 프레임은 453바이트(암호문 350바이트)였습니다. 그 클라이언트의 요청은 보이지 않고 페이로드도 암호화되어 있어 무엇을 물었는지는 모릅니다.</p>
 
 <h3 id="sec-authenticity">응답의 진위</h3>
 <div class="callout warn">
 <strong><code>getState</code>로 안전과 관련된 판단을 하지 마세요</strong>
-<p>Go 원본과 마찬가지로 라이브러리는 평문 응답을 받아들입니다. 2024.38 이전 펌웨어는 응답을 암호화하지 않기 때문입니다(<code>vehicle-command/pkg/protocol/protocol.md:751</code>). 평문 응답에는 인증 태그가 없으므로 BLE 연결 위의 제3자가 읽기 데이터를 위조할 수 있습니다. <code>vehicleStatus()</code>와 <code>vehicle.events</code>도 설계상 인증되지 않은 평문이라 마찬가지입니다(<a href="14-lib-reading-state.html#sec-a-transport">14, A1</a>, <a href="14-lib-reading-state.html#sec-b-wire">B1</a>). 평문 경로에는 도메인 검사가 없어 명령 응답도 예외가 아니며, 위조한 평문 VCSEC 응답을 받으면 차량이 실행하지 않았어도 <code>lock()</code> 같은 명령이 <code>Success</code>를 돌려줄 수 있습니다. 아직 구현되지 않은 예정 사항(ADR-0015): 인증 명령은 검증된 암호화 응답이 있어야 성공하게 되며, 2024.38 이전 펌웨어는 더 이상 지원하지 않습니다.</p>
+<p>DRIVE 압축을 켜면 SDK는 검증된 암호화 응답만 받아들입니다. 기본 경로에서는 Go 원본과 마찬가지로 라이브러리는 평문 응답을 받아들입니다. 2024.38 이전 펌웨어는 응답을 암호화하지 않기 때문입니다(<code>vehicle-command/pkg/protocol/protocol.md:751</code>). 평문 응답에는 인증 태그가 없으므로 BLE 연결 위의 제3자가 읽기 데이터를 위조할 수 있습니다. <code>vehicleStatus()</code>와 <code>vehicle.events</code>도 설계상 인증되지 않은 평문이라 마찬가지입니다(<a href="14-lib-reading-state.html#sec-a-transport">14, A1</a>, <a href="14-lib-reading-state.html#sec-b-wire">B1</a>). 평문 경로에는 도메인 검사가 없어 명령 응답도 예외가 아니며, 위조한 평문 VCSEC 응답을 받으면 차량이 실행하지 않았어도 <code>lock()</code> 같은 명령이 <code>Success</code>를 돌려줄 수 있습니다. 아직 구현되지 않은 예정 사항(ADR-0015): 인증 명령은 검증된 암호화 응답이 있어야 성공하게 되며, 2024.38 이전 펌웨어는 더 이상 지원하지 않습니다.</p>
 </div>
 
 <h2 id="sec-transport">블루투스와 키 보관소 오류</h2>

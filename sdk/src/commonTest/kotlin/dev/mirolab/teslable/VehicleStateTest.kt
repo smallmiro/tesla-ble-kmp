@@ -25,14 +25,22 @@ import dev.mirolab.teslable.testing.FakeVehicleKeyStore
 import dev.mirolab.teslable.testing.RecordingSessionCache
 import dev.mirolab.teslable.testing.TestCrypto
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
 import okio.ByteString.Companion.decodeHex
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,6 +48,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -49,10 +58,16 @@ import kotlin.time.Duration.Companion.seconds
 class VehicleStateTest {
     private val infotainment = Domain.DOMAIN_INFOTAINMENT
 
+    // RFC 1950 encoding of Response(vehicleData = VehicleData(drive_state = DriveState(speed = 1))).
+    private val speedOneZlib = "789c1362d562dec0c60800039e00fc"
+
+    private fun compressedSpeedOne() = FakeVehicle.ScriptedReply(speedOneZlib.decodeHex().toByteArray(), flags = 8)
+
     private class Rig(
         val fake: FakeVehicle,
         val keys: FakeVehicleKeyStore,
         val ble: TeslaBle,
+        val transports: FakeTransportFactory,
     )
 
     private fun TestScope.rig(
@@ -61,9 +76,10 @@ class VehicleStateTest {
         cache: RecordingSessionCache = RecordingSessionCache(),
     ): Rig {
         val keys = FakeVehicleKeyStore()
+        val transports = FakeTransportFactory(fake)
         val ble =
             TeslaBle(
-                transports = FakeTransportFactory(fake),
+                transports = transports,
                 keys = keys,
                 sessionCache = cache,
                 crypto = TestCrypto.primitives,
@@ -72,7 +88,7 @@ class VehicleStateTest {
                 timeSource = testTimeSource,
                 vehicleScope = { CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job])) },
             )
-        return Rig(fake, keys, ble)
+        return Rig(fake, keys, ble, transports)
     }
 
     private suspend fun FakeVehicleKeyStore.key(): VehicleKey = assertIs<VehicleResult.Success<VehicleKey>>(getOrCreate()).value
@@ -93,6 +109,270 @@ class VehicleStateTest {
             timeout: Duration?,
         ): VehicleResult<VehicleData> = read(category, timeout)
     }
+
+    @Test
+    fun linkClosureEndsAnUnansweredDetectionAndItsQueuedCallerImmediately() =
+        runTest {
+            for (explicit in listOf(false, true)) {
+                val r = rig()
+                val vehicle = r.connected()
+                assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+                r.fake.script(infotainment, emptyList())
+                val start = testTimeSource.markNow()
+                val pending = async { StateQueries.detectDriveCompression(vehicle, Duration.INFINITE) }
+                val queued = async { StateQueries.detectDriveCompression(vehicle, Duration.INFINITE) }
+                runCurrent()
+                assertEquals(1, r.fake.authenticatedPayloads(infotainment).size)
+
+                if (explicit) vehicle.disconnect() else requireNotNull(r.transports.lastTransport).close()
+                runCurrent()
+                assertTrue(pending.isCompleted, "unanswered detection still suspended on a closed link")
+                assertTrue(queued.isCompleted, "queued detection still waiting for a closed link")
+                assertEquals(DriveCompressionDetection.UNAVAILABLE, pending.await())
+                assertEquals(DriveCompressionDetection.UNAVAILABLE, queued.await())
+                assertEquals(Duration.ZERO, start.elapsedNow())
+                assertEquals(1, r.fake.authenticatedPayloads(infotainment).size)
+            }
+        }
+
+    @Test
+    fun cancellingAnUnansweredDetectionKeepsTheLiveLinkUsable() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            r.fake.script(infotainment, emptyList())
+            val pending = async { StateQueries.detectDriveCompression(vehicle, Duration.INFINITE) }
+            runCurrent()
+            assertEquals(1, r.fake.authenticatedPayloads(infotainment).size)
+            pending.cancelAndJoin()
+            assertTrue(pending.isCancelled)
+            val data = VehicleData(drive_state = DriveState(speed = 1))
+            val plain = listOf(FakeVehicle.infotainmentPayload(Response(vehicleData = data)))
+            r.fake.script(infotainment, plain, listOf(compressedSpeedOne()))
+            assertEquals(DriveCompressionDetection.ENABLED, StateQueries.detectDriveCompression(vehicle, null))
+            assertEquals(3, r.fake.authenticatedPayloads(infotainment).size)
+        }
+
+    @Test
+    fun cancellingAfterTheOnReplyBeforeCallerResumptionLeavesNoAppliedOrCachedDecision() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            val plain = listOf(FakeVehicle.infotainmentPayload(Response(vehicleData = VehicleData(drive_state = DriveState(speed = 1)))))
+            r.fake.script(infotainment, plain, listOf(compressedSpeedOne()))
+            val scheduled = StandardTestDispatcher(testScheduler)
+            var holdCaller = false
+            lateinit var caller: Job
+            val held = mutableListOf<() -> Unit>()
+            val controlled =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        if (holdCaller && context[Job] === caller) {
+                            held += { scheduled.dispatch(context, block) }
+                        } else {
+                            scheduled.dispatch(context, block)
+                        }
+                    }
+                }
+            val transport = requireNotNull(r.transports.lastTransport)
+            val handle = requireNotNull(transport.onSend)
+            transport.onSend = { bytes ->
+                handle(bytes)
+                if (r.fake.received
+                        .last()
+                        .flags == 18
+                ) {
+                    holdCaller = true
+                }
+            }
+            val detection = async(controlled, start = CoroutineStart.LAZY) { StateQueries.detectDriveCompression(vehicle, null) }
+            caller = detection
+            detection.start()
+            runCurrent()
+            assertTrue(held.isNotEmpty(), "the probe completed while its caller was paused")
+            detection.cancel()
+            holdCaller = false
+            held.forEach { it() }
+            runCurrent()
+            assertTrue(detection.isCancelled)
+
+            vehicle.getState(StateCategory.DRIVE)
+            assertEquals(
+                2,
+                r.fake.received
+                    .last()
+                    .flags,
+                "the cancelled call changed the connection preference",
+            )
+            r.fake.script(infotainment, plain, plain)
+            assertEquals(DriveCompressionDetection.DISABLED, StateQueries.detectDriveCompression(vehicle, null))
+            assertEquals(5, r.fake.authenticatedPayloads(infotainment).size)
+        }
+
+    @Test
+    fun automaticSelectionUsesOnePairOnThisLinkAndTestsAgainOnANewLink() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            val external = ExternalVehicle(vehicle) { _, _ -> error("external vehicle was queried") }
+            assertEquals(DriveCompressionDetection.UNAVAILABLE, StateQueries.detectDriveCompression(external, null))
+            assertEquals(DriveCompressionDetection.NO_SESSION, StateQueries.detectDriveCompression(vehicle, null))
+            assertTrue(r.fake.received.isEmpty())
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            val data = VehicleData(drive_state = DriveState(speed = 1))
+            val plain = listOf(FakeVehicle.infotainmentPayload(Response(vehicleData = data)))
+            // A missing OFF response during an outage still allows the ON comparison to complete.
+            r.fake.script(infotainment, emptyList(), listOf(compressedSpeedOne()), listOf(compressedSpeedOne()))
+            val first = async { StateQueries.detectDriveCompression(vehicle, 100.milliseconds) }
+            val concurrent = async { StateQueries.detectDriveCompression(vehicle, 100.milliseconds) }
+            assertEquals(DriveCompressionDetection.ENABLED, first.await())
+            assertEquals(DriveCompressionDetection.ENABLED, concurrent.await())
+            assertTrue(StateQueries.setDriveCompression(vehicle, false))
+            assertEquals(DriveCompressionDetection.ENABLED, StateQueries.detectDriveCompression(vehicle, null))
+            assertEquals(VehicleResult.Success(data), vehicle.getState(StateCategory.DRIVE))
+            assertEquals(
+                listOf(2, 18, 18),
+                r.fake.received
+                    .takeLast(3)
+                    .map { it.flags },
+            )
+            assertEquals(3, r.fake.authenticatedPayloads(infotainment).size)
+
+            vehicle.disconnect()
+            assertEquals(DriveCompressionDetection.UNAVAILABLE, StateQueries.detectDriveCompression(vehicle, null))
+            val newLink = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(newLink.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            r.fake.script(infotainment, plain, plain, plain)
+            assertEquals(DriveCompressionDetection.DISABLED, StateQueries.detectDriveCompression(newLink, null))
+            assertEquals(VehicleResult.Success(data), newLink.getState(StateCategory.DRIVE))
+            assertEquals(
+                listOf(2, 18, 2),
+                r.fake.received
+                    .takeLast(3)
+                    .map { it.flags },
+            )
+        }
+
+    @Test
+    fun connectionSettingAppliesToBothDriveReadsAndPerCallOverrideExpires() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            val data = VehicleData(drive_state = DriveState(speed = 1))
+            val plain = listOf(FakeVehicle.infotainmentPayload(Response(vehicleData = data)))
+            val compressed = listOf(compressedSpeedOne())
+            val empty = listOf(FakeVehicle.infotainmentPayload(Response(vehicleData = VehicleData())))
+            r.fake.script(infotainment, plain, compressed, plain, compressed, empty, plain)
+            val defaults = StateQueryOptions.create(2.seconds)
+            val off = defaults.withDriveCompression(enabled = false)
+
+            assertEquals(VehicleResult.Success(data), vehicle.getState(StateCategory.DRIVE))
+            assertTrue(StateQueries.setDriveCompression(vehicle, enabled = true))
+            assertEquals(VehicleResult.Success(data), vehicle.getState(StateCategory.DRIVE))
+            assertEquals(VehicleResult.Success(data), StateQueries.read(vehicle, StateCategory.DRIVE, off).result)
+            val inherited = StateQueries.read(vehicle, StateCategory.DRIVE, defaults)
+            assertEquals(VehicleResult.Success(data), inherited.result)
+            assertNull(inherited.compressionFailure)
+            assertEquals(VehicleResult.Success(VehicleData()), vehicle.getState(StateCategory.CLIMATE))
+            assertTrue(StateQueries.setDriveCompression(vehicle, enabled = false))
+            assertEquals(VehicleResult.Success(data), vehicle.getState(StateCategory.DRIVE))
+            assertEquals(
+                listOf(2, 18, 2, 18, 2, 2),
+                r.fake.received
+                    .takeLast(6)
+                    .map { it.flags },
+            )
+        }
+
+    @Test
+    fun settingChangeDuringRetryAffectsOnlySubsequentDriveCalls() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            val busy = FakeVehicle.ScriptedReply(fault = MessageFault_E.MESSAGEFAULT_ERROR_BUSY)
+            r.fake.script(infotainment, listOf(busy), listOf(compressedSpeedOne()))
+
+            assertTrue(StateQueries.setDriveCompression(vehicle, enabled = true))
+            val pending = async { vehicle.getState(StateCategory.DRIVE) }
+            runCurrent()
+            assertEquals(1, r.fake.authenticatedPayloads(infotainment).size)
+            assertTrue(StateQueries.setDriveCompression(vehicle, enabled = false))
+
+            val data = VehicleData(drive_state = DriveState(speed = 1))
+            assertEquals(VehicleResult.Success(data), pending.await())
+            vehicle.getState(StateCategory.DRIVE)
+            assertEquals(
+                listOf(18, 18, 2),
+                r.fake.received
+                    .takeLast(3)
+                    .map { it.flags },
+            )
+        }
+
+    @Test
+    fun perCallDriveOptionReportsDecodeFailureAndLeavesConnectionDefaultOffAcrossReconnects() =
+        runTest {
+            val r = rig()
+            val vehicle = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            val opts = StateQueryOptions.create().withDriveCompression(enabled = true)
+            val bad = FakeVehicle.ScriptedReply("789c".decodeHex().toByteArray(), flags = 8)
+            r.fake.script(infotainment, listOf(bad))
+
+            val report = StateQueries.read(vehicle, StateCategory.DRIVE, opts)
+            assertIs<VehicleError.BadResponse>(assertIs<VehicleResult.Uncertain>(report.result).error)
+            assertEquals(StateQueryCompressionFailure.INVALID_ZLIB, report.compressionFailure)
+            assertNull(report.timeoutObservation)
+            vehicle.getState(StateCategory.DRIVE)
+            assertEquals(
+                listOf(18, 2),
+                r.fake.received
+                    .takeLast(2)
+                    .map { it.flags },
+            )
+
+            assertTrue(StateQueries.setDriveCompression(vehicle, enabled = true))
+            vehicle.disconnect()
+            val reconnected = r.connected()
+            assertIs<VehicleResult.Success<Unit>>(reconnected.startSession(setOf(VehicleDomain.INFOTAINMENT)))
+            reconnected.getState(StateCategory.DRIVE)
+            assertEquals(
+                2,
+                r.fake.received
+                    .last()
+                    .flags,
+            )
+        }
+
+    @Test
+    fun externalVehicleRejectsEnabledDriveBeforeSendingAndDelegatesOtherCategories() =
+        runTest {
+            val calls = mutableListOf<Pair<StateCategory, Duration?>>()
+            val data = VehicleResult.Success(VehicleData())
+            val external =
+                ExternalVehicle(rig().connected()) { category, timeout ->
+                    calls += category to timeout
+                    data
+                }
+            val options = StateQueryOptions.create(2.seconds).withDriveCompression(enabled = true)
+            assertFalse(StateQueries.setDriveCompression(external, enabled = true))
+
+            val unsupported = StateQueries.read(external, StateCategory.DRIVE, options)
+            assertIs<VehicleError.InvalidArgument>(assertIs<VehicleResult.Failure>(unsupported.result).error)
+            assertEquals(StateQueryCompressionFailure.UNSUPPORTED_VEHICLE, unsupported.compressionFailure)
+            assertNull(unsupported.timeoutObservation)
+            assertTrue(calls.isEmpty())
+            assertSame(data, StateQueries.read(external, StateCategory.CHARGE, options).result)
+            assertSame(data, StateQueries.read(external, StateCategory.DRIVE, options.withDriveCompression(false)).result)
+            assertEquals(listOf<Pair<StateCategory, Duration?>>(StateCategory.CHARGE to 2.seconds, StateCategory.DRIVE to 2.seconds), calls)
+        }
 
     @Test
     fun driveProbeUsesConfiguredDeadlineWithoutStartingASessionOrFallingBackToAnExternalVehicle() =
@@ -119,7 +399,7 @@ class VehicleStateTest {
             assertIs<VehicleResult.Success<Unit>>(vehicle.startSession(setOf(VehicleDomain.INFOTAINMENT), 1.seconds))
 
             fun compressed(hex: String) = listOf(FakeVehicle.ScriptedReply(payload = hex.decodeHex().toByteArray(), flags = 8))
-            val valid = "789c1362d562dec0c60800039e00fc"
+            val valid = speedOneZlib
             r.fake.script(infotainment, compressed(valid.dropLast(2)), compressed(valid))
             assertEquals("invalid-zlib", StateQueries.probeDrive(vehicle, true, null).outcome)
             val report = StateQueries.probeDrive(vehicle, true, null)
