@@ -12,8 +12,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "Teslable",
-            url: "https://github.com/smallmiro/tesla-ble-kmp/releases/download/v1.0.0/Teslable.xcframework.zip",
-            checksum: "bcaed3dea92b5932ec7f4173b93df588bc043ad62e44114d3c55777dc64495c7"
+            url: "https://github.com/smallmiro/tesla-ble-kmp/releases/download/v1.1.0/Teslable.xcframework.zip",
+            checksum: "9b268ee1d2cf29136e674ec95392d479a441872bb1f2ae6d1e3f1632b75e4cf3"
         ),
     ]
 )
