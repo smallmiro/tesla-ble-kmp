@@ -63,6 +63,7 @@ command -v xcodegen >/dev/null 2>&1 || fail "xcodegen not found (brew install xc
 
 work_tmp="$(mktemp -d)"
 trap 'rm -rf "$work_tmp"' EXIT
+expected_tests=6  # Four common tests, state query options, and DRIVE compression.
 
 if [ -n "$remote_version" ]; then
   # 게시된 릴리스 모드: 태그가 없으면 xcodebuild 가 한참 뒤에 알기 어려운 오류를 내므로 먼저 확인한다.
@@ -77,9 +78,16 @@ if [ -n "$remote_version" ]; then
   # LocalTeslable 은 build/release/ 상대 경로를 쓰므로 복사하지 않는다. 생성물과 숨김 폴더도 복사하지 않는다.
   ( cd "$CONSUMER_SRC" && tar -cf - --exclude LocalTeslable --exclude '*.xcodeproj' --exclude '.build' --exclude '.swiftpm' --exclude DerivedData . ) |
     ( cd "$project_dir" && tar -xf - )
+  expected_tests=4
   if is_beta_version "$remote_version"; then
-    mkdir -p "$project_dir/LocalTeslable"
-    cp -R "$CONSUMER_SRC/LocalTeslable/Tests" "$project_dir/LocalTeslable/Tests"
+    beta_tests="$project_dir/LocalTeslable/Tests"
+    mkdir -p "$beta_tests"
+    cp "$CONSUMER_SRC/LocalTeslable/Tests/StateQueryConsumerTests.swift" "$beta_tests/"
+    expected_tests=5
+    if [ "$remote_version" != "1.1.0-beta.1" ]; then
+      cp "$CONSUMER_SRC/LocalTeslable/Tests/DriveCompressionConsumerTests.swift" "$beta_tests/"
+      expected_tests=6
+    fi
   fi
   cat > "$project_dir/packages.yml" <<YML
 packages:
@@ -169,7 +177,5 @@ grep -E "Executed [0-9]+ tests?, with 0 failures" "$work_tmp/simulator-test.log"
   fail "simulator tests did not report 'with 0 failures'"
 executed="$(grep -E "Executed [0-9]+ tests?," "$work_tmp/simulator-test.log" | tail -n 1)"
 # 모든 버전의 공통 스모크 4개. 로컬 XCFramework에는 이 브랜치의 상태 조회 API 시험도 있어야 한다.
-expected_tests=4
-if [ -z "$remote_version" ] || is_beta_version "$remote_version"; then expected_tests=5; fi
 printf '%s' "$executed" | grep -Eq "Executed ${expected_tests} tests," || fail "expected $expected_tests tests, got: $executed"
 echo "check-consumer-ios: PASS: $executed"
